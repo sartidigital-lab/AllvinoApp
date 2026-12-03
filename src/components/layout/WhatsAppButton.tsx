@@ -10,10 +10,10 @@ export function WhatsAppButton() {
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Falar com a Allvino pelo WhatsApp (abre em nova aba)"
-      className="fixed bottom-[calc(6.5rem+env(safe-area-inset-bottom))] right-4 z-[80] inline-flex min-h-14 items-center gap-2 rounded-full bg-brand-whatsapp px-4 text-sm font-extrabold text-white shadow-brand-lg transition hover:bg-brand-whatsapp-hover focus-visible:outline-white sm:bottom-6 sm:right-6 md:bottom-8 md:right-8"
+      className="fixed bottom-[calc(6.5rem+env(safe-area-inset-bottom))] right-4 z-[80] inline-flex h-12 w-12 items-center justify-center gap-2 rounded-full bg-brand-whatsapp text-sm font-extrabold text-white shadow-brand-lg transition hover:bg-brand-whatsapp-hover focus-visible:outline-white sm:bottom-6 sm:right-6 sm:h-14 sm:w-auto sm:px-4 md:bottom-8 md:right-8"
     >
       <Image src="/whatsapp-icon.svg" alt="" width={26} height={30} className="h-6 w-6" aria-hidden="true" />
-      <span>WhatsApp</span>
+      <span className="hidden sm:inline">WhatsApp</span>
     </a>
   );
 }

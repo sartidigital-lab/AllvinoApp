@@ -17,10 +17,24 @@ const sizeStyles = {
 
 export function Modal({ isOpen, onClose, children, size = 'md' }: ModalProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
+    if (!isOpen) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    const dialog = dialogRef.current;
+    const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? []);
+    (focusable()[0] || dialog)?.focus();
     const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
+      if (e.key !== 'Tab') return;
+      const items = focusable();
+      if (!items.length) { e.preventDefault(); dialog?.focus(); return; }
+      if (e.shiftKey && document.activeElement === items[0]) { e.preventDefault(); items[items.length - 1].focus(); }
+      else if (!e.shiftKey && document.activeElement === items[items.length - 1]) { e.preventDefault(); items[0].focus(); }
     };
 
     if (isOpen) {
@@ -30,9 +44,10 @@ export function Modal({ isOpen, onClose, children, size = 'md' }: ModalProps) {
 
     return () => {
       document.removeEventListener('keydown', handleEscape);
-      document.body.style.overflow = '';
+      document.body.style.overflow = previousOverflow;
+      previousFocus?.focus();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -45,8 +60,11 @@ export function Modal({ isOpen, onClose, children, size = 'md' }: ModalProps) {
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
+        aria-labelledby="allvino-modal-title"
+        tabIndex={-1}
         className={`
           max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-2xl bg-white ${sizeStyles[size]}
           shadow-xl animate-in zoom-in-95 fade-in duration-200
@@ -66,9 +84,11 @@ interface ModalHeaderProps {
 export function ModalHeader({ title, onClose }: ModalHeaderProps) {
   return (
     <div className="flex items-center justify-between border-b border-brand-border p-6">
-      <h2 className="text-xl font-bold text-brand-ink">{title}</h2>
+      <h2 id="allvino-modal-title" className="text-xl font-bold text-brand-ink">{title}</h2>
       {onClose && (
         <button
+          type="button"
+          aria-label="Fechar janela"
           onClick={onClose}
           className="rounded-full p-2 text-brand-muted hover:bg-stone-100 hover:text-brand-ink transition-colors"
         >

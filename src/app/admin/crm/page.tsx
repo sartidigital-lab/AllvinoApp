@@ -148,6 +148,7 @@ export default function AdminCrmPage() {
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [crmCards, setCrmCards] = useState<CustomerCrmCard[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [mobileStage, setMobileStage] = useState<CustomerCrmStage>('novo');
   const [priorityFilter, setPriorityFilter] = useState<'all' | CustomerCrmPriority>('all');
   const [selectedCustomerKey, setSelectedCustomerKey] = useState<string | null>(null);
   const [draggedCustomerKey, setDraggedCustomerKey] = useState<string | null>(null);
@@ -358,8 +359,13 @@ export default function AdminCrmPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 2xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="overflow-x-auto pb-3">
-          <div className="grid min-w-[1500px] grid-cols-5 gap-4">
+        <div className="min-w-0 overflow-x-auto pb-3">
+          <label className="mb-3 block text-sm font-bold text-stone-700 lg:hidden">Etapa do CRM
+            <select value={mobileStage} onChange={(event) => setMobileStage(event.target.value as CustomerCrmStage)} className="mt-2 h-11 w-full rounded-lg border border-stone-200 bg-white px-3 text-sm">
+              {stages.map((stage) => <option key={stage.id} value={stage.id}>{stage.label}</option>)}
+            </select>
+          </label>
+          <div className="grid grid-cols-1 gap-4 lg:min-w-[1500px] lg:grid-cols-5">
             {stages.map((stage) => {
               const stageCustomers = filteredCustomers.filter((customer) => customer.stage === stage.id);
               const stageValue = stageCustomers.reduce((total, customer) => total + customer.totalSpent, 0);
@@ -369,7 +375,7 @@ export default function AdminCrmPage() {
                   key={stage.id}
                   onDragOver={(event) => event.preventDefault()}
                   onDrop={(event) => handleDrop(event, stage.id)}
-                  className={`flex min-h-[560px] flex-col rounded-lg border p-3 ${stage.className}`}
+                  className={`${mobileStage === stage.id ? 'flex' : 'hidden'} min-h-[360px] flex-col rounded-lg border p-3 lg:flex lg:min-h-[560px] ${stage.className}`}
                 >
                   <div className="mb-3 rounded-lg bg-white/80 p-3">
                     <div className="flex items-start justify-between gap-3">
@@ -390,7 +396,7 @@ export default function AdminCrmPage() {
                       <AdminEmptyState icon="hourglass_top" title="Carregando..." />
                     ) : stageCustomers.length === 0 ? (
                       <div className="rounded-lg border border-dashed border-stone-200 bg-white/70 p-4 text-center text-xs font-bold text-stone-400">
-                        Arraste clientes para esta etapa.
+                        Nenhum cliente nesta etapa.
                       </div>
                     ) : (
                       stageCustomers.map((customer) => {
