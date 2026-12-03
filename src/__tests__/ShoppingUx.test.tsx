@@ -66,6 +66,14 @@ afterEach(() => {
 });
 
 describe('UX de compra', () => {
+  it('permite revisar os itens sem uma área de rolagem interna no resumo', async () => {
+    fixture.cart = [{ ...wine, quantity: 2 }];
+    render(<CheckoutPage />);
+    const summary = await screen.findByText('Seus itens (2)');
+    expect(screen.getByText('Malbec de teste')).not.toBeVisible();
+    fireEvent.click(summary);
+    expect(screen.getByText('Malbec de teste')).toBeVisible();
+  });
   it('retoma endereço e revalida frete e cupom depois da autenticação', async () => {
     fixture.cart = [{ ...wine, quantity: 1 }];
     fixture.user = { id: 'user-1', name: 'Cliente', phone: '27999999999', birthDate: '' };
