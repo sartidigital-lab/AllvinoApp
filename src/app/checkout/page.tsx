@@ -486,8 +486,9 @@ export default function CheckoutPage() {
       ) : (
       <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(340px,420px)] lg:items-start lg:gap-10 lg:space-y-0">
       <div className="bg-white rounded-3xl p-4 border border-stone-100 shadow-sm space-y-3 sm:p-6 lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1">
-        <h2 className="text-xs font-bold text-stone-400 uppercase tracking-widest border-b pb-2">Seus Itens</h2>
-        <div className="max-h-28 space-y-2 overflow-y-auto lg:max-h-[min(26dvh,14rem)]">
+        <details>
+        <summary className="cursor-pointer py-2 text-sm font-bold text-stone-800">Seus itens ({cart.reduce((total, item) => total + item.quantity, 0)})</summary>
+        <div className="space-y-3 pb-3">
           {cart.map((item) => (
               <div key={item.id} className="flex justify-between items-center text-sm">
                 <div className="flex gap-2 items-center">
@@ -504,6 +505,7 @@ export default function CheckoutPage() {
               </div>
           ))}
         </div>
+        </details>
         <div className="border-t pt-4 space-y-2">
           <div className="flex justify-between text-sm text-stone-500">
             <span>Subtotal</span>
@@ -664,8 +666,8 @@ export default function CheckoutPage() {
           {user ? (
             <div className="grid grid-cols-1 gap-4">
               <div>
-                <label className="text-[10px] font-bold text-stone-400 uppercase tracking-widest ml-1">Nome</label>
-                <input type="text" readOnly value={user.name} className="w-full border-stone-200 bg-stone-50 rounded-xl text-sm font-bold text-stone-500 mt-1 focus:ring-0" />
+                <label htmlFor="checkout-name" className="text-xs font-bold text-stone-600 ml-1">Nome</label>
+                <input id="checkout-name" type="text" readOnly value={user.name} className="w-full border-stone-200 bg-stone-50 rounded-xl text-sm font-bold text-stone-500 mt-1 focus:ring-0" />
               </div>
               <div>
                 <label htmlFor="checkout-whatsapp" className="text-[10px] font-bold text-stone-400 uppercase tracking-widest ml-1">WhatsApp</label>
