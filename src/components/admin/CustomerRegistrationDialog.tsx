@@ -16,6 +16,8 @@ const initialForm = {
   email: '',
   phone: '',
   password: '',
+  birthDate: '',
+  address: '',
   whatsappOffers: true,
 };
 
@@ -109,6 +111,8 @@ export function CustomerRegistrationDialog({ isOpen, onClose, onRegistered }: Cu
               <input required type="password" autoComplete="new-password" value={form.password} onChange={(event) => update('password', event.target.value)} placeholder="Mínimo de 8 caracteres" className="h-12 w-full rounded-xl border border-stone-200 bg-white px-4 text-sm font-semibold text-stone-900 outline-none transition focus:border-[#8F1D2C]" />
               <span className="block px-1 text-xs text-stone-500">Use pelo menos 8 caracteres, com maiúscula, minúscula, número e símbolo.</span>
             </label>
+            <label className="space-y-1.5"><span className="ml-1 text-[10px] font-bold uppercase tracking-widest text-stone-500">Data de nascimento</span><input required type="date" max={new Date().toLocaleDateString('en-CA')} value={form.birthDate} onChange={(event) => update('birthDate', event.target.value)} className="h-12 w-full rounded-xl border border-stone-200 bg-white px-4 text-sm" /></label>
+            <label className="space-y-1.5 sm:col-span-2"><span className="ml-1 text-[10px] font-bold uppercase tracking-widest text-stone-500">Endereço completo, incluindo CEP</span><input required minLength={10} maxLength={250} value={form.address} onChange={(event) => update('address', event.target.value)} className="h-12 w-full rounded-xl border border-stone-200 bg-white px-4 text-sm" /></label>
           </div>
 
           <fieldset className="rounded-2xl border border-stone-200 bg-stone-50/70 p-4">

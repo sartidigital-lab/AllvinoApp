@@ -28,6 +28,7 @@ export function AuthModal() {
   const [whatsapp, setWhatsapp] = useState('')
   const [whatsappSamePhone, setWhatsappSamePhone] = useState(true)
   const [birthDate, setBirthDate] = useState('')
+  const [address, setAddress] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -146,7 +147,8 @@ export function AuthModal() {
           phone: onlyDigits(phone),
           whatsapp: onlyDigits(resolvedWhatsapp),
           whatsappSamePhone,
-          birthDate: birthDate || null,
+          birthDate,
+          address: address.trim(),
           redirectTo,
         }),
       })
@@ -260,7 +262,8 @@ export function AuthModal() {
           {mode === 'signup' && (
             <>
               <Input id="signup-password-confirmation" label="Confirmar senha" type="password" value={passwordConfirmation} onChange={(event) => setPasswordConfirmation(event.target.value)} required minLength={8} autoComplete="new-password" placeholder="Repita sua senha" />
-              <Input id="signup-birth-date" label="Data de aniversário (opcional)" type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} max={getLocalToday()} autoComplete="bday" />
+              <Input id="signup-birth-date" label="Data de nascimento" type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} required max={getLocalToday()} autoComplete="bday" />
+              <Input id="signup-address" label="Endereço completo (rua, número, bairro, cidade, UF e CEP)" type="text" value={address} onChange={(event) => setAddress(event.target.value)} required minLength={10} maxLength={250} autoComplete="street-address" />
             </>
           )}
 

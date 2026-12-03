@@ -1,4 +1,5 @@
 import { AppChrome } from '../components/layout/AppChrome';
+import { CompleteProfile } from '../components/auth/CompleteProfile';
 import { FirstVisitExperience } from '../components/onboarding/FirstVisitExperience';
 import { PushSubscriptionManager } from '../components/push/PushSubscriptionManager';
 import { CustomerOnlyExperience } from '../components/layout/CustomerOnlyExperience';
@@ -41,6 +42,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <FavoritesProvider>
               <CartProvider>
                 <AppChrome />
+                <CompleteProfile />
                 {children}
                 <CustomerOnlyExperience nonce={nonce} />
                 <FirstVisitExperience />

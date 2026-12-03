@@ -18,7 +18,8 @@ const signupSchema = credentialsSchema.extend({
   phone: z.string().trim().max(40),
   whatsapp: z.string().trim().max(40),
   whatsappSamePhone: z.boolean(),
-  birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  birthDate: z.iso.date(),
+  address: z.string().trim().min(10).max(250),
   redirectTo: z.string().optional(),
 });
 
@@ -46,7 +47,10 @@ export async function GET(_request: Request, { params }: RouteContext) {
   if (error || !user) return responseError('Não autenticado.', 401);
 
   const { data: isAdmin } = await supabase.rpc('is_admin');
-  return NextResponse.json({ user: toCurrentUser(user), isAdmin: isAdmin === true }, {
+  const metadata = user.user_metadata || {};
+  const profile = z.object({ nome_completo: z.string().trim().min(2), cpf: z.string().refine(isValidCpf), data_nascimento: z.iso.date().refine(value => value <= new Date().toISOString().slice(0, 10)), endereco_cadastro: z.string().trim().min(10), whatsapp: z.string().refine(isValidPhone) }).safeParse(metadata);
+  const needsProfile = isAdmin !== true && user.app_metadata?.provider === 'google' && !profile.success;
+  return NextResponse.json({ user: toCurrentUser(user), isAdmin: isAdmin === true, needsProfile }, {
     headers: { 'Cache-Control': 'no-store, max-age=0' },
   });
 }
@@ -78,7 +82,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     }
     const passwordError = getPasswordPolicyError(signup.password);
     if (passwordError) return responseError(passwordError);
-    if (signup.birthDate && signup.birthDate > new Date().toISOString().slice(0, 10)) {
+    if (signup.birthDate > new Date().toISOString().slice(0, 10)) {
       return responseError('A data de aniversário não pode estar no futuro.');
     }
 
@@ -93,7 +97,8 @@ export async function POST(request: Request, { params }: RouteContext) {
           telefone: onlyDigits(signup.phone),
           whatsapp: onlyDigits(signup.whatsapp),
           whatsapp_mesmo_telefone: signup.whatsappSamePhone,
-          data_nascimento: signup.birthDate || null,
+          data_nascimento: signup.birthDate,
+          endereco_cadastro: signup.address,
         },
         emailRedirectTo: callbackUrl(request, next),
       },
@@ -107,6 +112,16 @@ export async function POST(request: Request, { params }: RouteContext) {
 
   if (action === 'logout') {
     await supabase.auth.signOut();
+    return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
+  }
+
+  if (action === 'complete-profile') {
+    const parsed = z.object({ name: z.string().trim().min(2).max(120), cpf: z.string().max(32), phone: z.string().max(40), birthDate: z.iso.date(), address: z.string().trim().min(10).max(250) }).safeParse(body);
+    if (!parsed.success || !isValidCpf(parsed.data.cpf) || !isValidPhone(parsed.data.phone) || parsed.data.birthDate > new Date().toISOString().slice(0, 10)) return responseError('Preencha os dados corretamente.');
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return responseError('Não autenticado.', 401);
+    const { error } = await supabase.auth.updateUser({ data: { nome_completo: parsed.data.name, cpf: onlyDigits(parsed.data.cpf), telefone: onlyDigits(parsed.data.phone), whatsapp: onlyDigits(parsed.data.phone), data_nascimento: parsed.data.birthDate, endereco_cadastro: parsed.data.address } });
+    if (error) return responseError('Não foi possível salvar o cadastro.');
     return NextResponse.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } });
   }
 

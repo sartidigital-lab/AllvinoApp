@@ -32,10 +32,14 @@ describe('retorno seguro após autenticação', () => {
 
   it('preserva o checkout com cupom no link de confirmação de cadastro', async () => {
     mocks.signUp.mockResolvedValue({ data: { user: { id: '1', email: 'test@example.com', user_metadata: {} }, session: null }, error: null });
-    const body = { email: 'test@example.com', password: 'Senha123!', name: 'Cliente Teste', cpf: '52998224725', phone: '27999999999', whatsapp: '27999999999', whatsappSamePhone: true, redirectTo: '/checkout?cupom=VINHO' };
+    const body = { email: 'test@example.com', password: 'Senha123!', name: 'Cliente Teste', cpf: '52998224725', phone: '27999999999', whatsapp: '27999999999', whatsappSamePhone: true, birthDate: '1990-01-01', address: 'Rua A, 1, Centro, Vitória ES, 29000-000', redirectTo: '/checkout?cupom=VINHO' };
     expect((await POST(request('signup', body), context('signup'))).status).toBe(200);
     const options = mocks.signUp.mock.calls[0][0].options;
     expect(new URL(options.emailRedirectTo).searchParams.get('next')).toBe('/checkout?cupom=VINHO');
+    expect(options.data.endereco_cadastro).toBe(body.address);
+    expect(options.data.data_nascimento).toBe(body.birthDate);
+    expect((await POST(request('signup', { ...body, address: '' }), context('signup'))).status).toBe(400);
+    expect((await POST(request('signup', { ...body, birthDate: null }), context('signup'))).status).toBe(400);
   });
 
   it('preserva o produto no retorno do Google e rejeita retorno externo', async () => {

@@ -230,6 +230,7 @@ export default function AdminPedidosPage() {
   const [selectedStatus, setSelectedStatus] = useState<AdminOrderStatusFilter>('all');
   const [period, setPeriod] = useState<AdminOrderPeriod>({ start: '', end: '' });
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [customerDetails, setCustomerDetails] = useState<{ name: string; cpf: string; email: string; phone: string; whatsapp: string; address: string } | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [dateFilter, setDateFilter] = useState<DateFilter>('all');
   const [sortOrder, setSortOrder] = useState<SortOrder>('recent');
@@ -276,6 +277,17 @@ export default function AdminPedidosPage() {
   useEffect(() => {
     loadOrders();
   }, []);
+
+  useEffect(() => {
+    setCustomerDetails(null);
+    if (!selectedOrderId) return;
+    const controller = new AbortController();
+    fetch(`/api/admin/pedidos/cliente?id=${encodeURIComponent(selectedOrderId)}`, { signal: controller.signal, cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => { if (!controller.signal.aborted) setCustomerDetails(data?.customer || null); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [selectedOrderId]);
 
   const filteredOrders = useMemo(() => {
     const normalizedSearch = normalizeSearch(searchTerm.trim());
@@ -600,6 +612,11 @@ export default function AdminPedidosPage() {
               <div className="space-y-2 rounded-lg bg-stone-50 p-4">
                 <p className="font-bold text-black">{selectedOrder.customer_name || 'Cliente sem nome'}</p>
                 <p className="text-sm font-bold text-stone-500">{selectedOrder.customer_phone || 'Telefone não informado'}</p>
+                <p className="text-xs text-stone-500">Nome cadastrado: {customerDetails?.name || 'Não disponível'}</p>
+                <p className="text-xs text-stone-500">CPF: {customerDetails?.cpf || 'Não disponível'}</p>
+                <p className="text-xs text-stone-500">E-mail: {customerDetails?.email || 'Não disponível'}</p>
+                <p className="text-xs text-stone-500">Telefone: {customerDetails?.phone || 'Não disponível'} | WhatsApp: {customerDetails?.whatsapp || 'Não disponível'}</p>
+                <p className="text-xs text-stone-500">Endereço cadastrado: {customerDetails?.address || 'Não disponível'}</p>
                 <p className="text-xs font-bold text-stone-400">{selectedOrder.delivery_type}</p>
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-xs font-bold text-stone-400">

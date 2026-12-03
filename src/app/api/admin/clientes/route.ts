@@ -15,6 +15,8 @@ const customerSchema = z.object({
   phone: z.string().trim().max(40),
   password: z.string().min(8).max(128),
   whatsappOffers: z.boolean(),
+  birthDate: z.iso.date(),
+  address: z.string().trim().min(10).max(250),
 });
 
 function responseError(error: string, status = 400) {
@@ -40,6 +42,7 @@ export async function POST(request: Request) {
   const customer = parsed.data;
   if (!isValidCpf(customer.cpf)) return responseError('Informe um CPF válido.');
   if (!isValidPhone(customer.phone)) return responseError('Informe um telefone ou WhatsApp válido com DDD.');
+  if (customer.birthDate > new Date().toISOString().slice(0, 10)) return responseError('Data de nascimento inválida.');
 
   const passwordError = getPasswordPolicyError(customer.password);
   if (passwordError) return responseError(passwordError);
@@ -66,6 +69,8 @@ export async function POST(request: Request) {
       whatsapp_mesmo_telefone: true,
       recebe_ofertas_whatsapp: customer.whatsappOffers,
       cadastro_origem: 'loja_fisica',
+      data_nascimento: customer.birthDate,
+      endereco_cadastro: customer.address,
     },
   });
 

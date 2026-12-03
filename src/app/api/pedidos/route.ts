@@ -9,6 +9,8 @@ import { isCookieCategoryAllowed, readCookieConsent } from '@/lib/privacy/cookie
 import { createAdminClient } from '@/utils/supabase/admin';
 import { buildTrackingContext } from '@/lib/analytics/purchaseEvents';
 import { getCheckoutPhone } from '@/lib/auth/checkoutPhone';
+import { isValidCpf, isValidPhone } from '@/lib/auth/customerRegistration';
+import { z } from 'zod';
 
 const checkoutMessages = [
   'Pedido invalido.',
@@ -47,6 +49,17 @@ export async function POST(request: Request) {
   }
 
   const customerPhone = getCheckoutPhone(user.user_metadata);
+  if (user.app_metadata?.provider === 'google') {
+    const profile = user.user_metadata || {};
+    const name = typeof profile.nome_completo === 'string' ? profile.nome_completo.trim() : '';
+    const cpf = typeof profile.cpf === 'string' ? profile.cpf : '';
+    const phone = typeof profile.whatsapp === 'string' ? profile.whatsapp : typeof profile.telefone === 'string' ? profile.telefone : '';
+    const birthDate = z.iso.date().safeParse(profile.data_nascimento);
+    const address = typeof profile.endereco_cadastro === 'string' ? profile.endereco_cadastro.trim() : '';
+    if (name.length < 2 || !isValidCpf(cpf) || !isValidPhone(phone) || !birthDate.success || birthDate.data > new Date().toISOString().slice(0, 10) || address.length < 10) {
+      return NextResponse.json({ error: 'Complete seu cadastro antes de finalizar o pedido.' }, { status: 400 });
+    }
+  }
   if (!customerPhone) {
     return NextResponse.json({ error: 'Informe um WhatsApp válido com DDD antes de finalizar o pedido.' }, { status: 400 });
   }
