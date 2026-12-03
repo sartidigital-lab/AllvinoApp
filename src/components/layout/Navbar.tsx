@@ -29,7 +29,7 @@ export function Navbar() {
             }`}
           >
             <Icon className="mb-1 h-5 w-5" strokeWidth={item.match ? 2.6 : 2.2} aria-hidden="true" />
-            <span className="mt-1 text-[9px] uppercase tracking-tighter">{item.label}</span>
+            <span className="mt-1 text-[11px] font-medium">{item.label}</span>
           </Link>
         );
       })}
