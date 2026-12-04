@@ -1,7 +1,8 @@
 'use client';
 
 import Image from 'next/image';
-import { Bell, Download, ShieldCheck, Wine } from 'lucide-react';
+import { Bell, Download, ShieldCheck, Wine, X } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { FIRST_VISIT_STORAGE_KEY, nextFirstVisitStep, readFirstVisitStep, type FirstVisitStep } from '@/lib/onboarding/firstVisit';
 import { registerPushSubscription } from '@/lib/push/client';
@@ -10,6 +11,20 @@ type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 };
+
+const INSTALL_REMINDER_KEY = 'allvino:install-reminder:v1';
+const REMINDER_DELAY = 7 * 24 * 60 * 60 * 1000;
+
+function postponeInstallReminder() {
+  try { window.localStorage.setItem(INSTALL_REMINDER_KEY, String(Date.now())); } catch { /* Continue without persistence. */ }
+}
+
+function canShowInstallReminder() {
+  try {
+    const dismissedAt = Number(window.localStorage.getItem(INSTALL_REMINDER_KEY));
+    return !dismissedAt || Date.now() - dismissedAt >= REMINDER_DELAY;
+  } catch { return false; }
+}
 
 function isInstalled() {
   return (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches) ||
@@ -29,11 +44,15 @@ function saveStep(step: FirstVisitStep) {
 }
 
 export function FirstVisitExperience() {
+  const pathname = usePathname();
   const [step, setStep] = useState<FirstVisitStep>('done');
   const [ready, setReady] = useState(false);
   const [installAvailable, setInstallAvailable] = useState(false);
   const [notificationBusy, setNotificationBusy] = useState(false);
   const [permissionMessage, setPermissionMessage] = useState('');
+  const [reminderAllowed, setReminderAllowed] = useState(false);
+  const [iosDevice, setIosDevice] = useState(false);
+  const [showInstructions, setShowInstructions] = useState(false);
   const installPrompt = useRef<InstallPromptEvent | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -64,6 +83,8 @@ export function FirstVisitExperience() {
       setStep('age');
     }
     setReady(true);
+    setReminderAllowed(canShowInstallReminder());
+    setIosDevice(/iphone|ipod|ipad/i.test(navigator.userAgent));
 
     const onInstallPrompt = (event: Event) => {
       event.preventDefault();
@@ -73,6 +94,8 @@ export function FirstVisitExperience() {
     const onInstalled = () => {
       installPrompt.current = null;
       setInstallAvailable(false);
+      setReminderAllowed(false);
+      postponeInstallReminder();
     };
     if (isMobileDevice() && !isInstalled()) {
       window.addEventListener('beforeinstallprompt', onInstallPrompt);
@@ -133,11 +156,19 @@ export function FirstVisitExperience() {
     saveStep(next);
     setStep(next);
   };
-  const continueFlow = () => goTo(nextFirstVisitStep(step));
+  const continueFlow = () => {
+    if (step === 'install') {
+      postponeInstallReminder();
+      setReminderAllowed(false);
+    }
+    goTo(nextFirstVisitStep(step));
+  };
 
   const requestInstall = async () => {
     const prompt = installPrompt.current;
     if (!prompt) return;
+    postponeInstallReminder();
+    setReminderAllowed(false);
     installPrompt.current = null;
     setInstallAvailable(false);
     try {
@@ -173,7 +204,26 @@ export function FirstVisitExperience() {
     }
   };
 
-  if (!ready || step === 'done') return null;
+  if (!ready) return null;
+
+  if (step === 'done') {
+    if (!reminderAllowed || !isMobileDevice() || isInstalled() || (pathname !== '/' && pathname !== '/catalogo') || (!installAvailable && !iosDevice)) return null;
+    const dismiss = () => { postponeInstallReminder(); setReminderAllowed(false); };
+    return (
+      <aside aria-label="Instalar aplicativo Allvino" className="fixed inset-x-3 bottom-24 z-40 mx-auto max-w-md rounded-brand-xl border border-brand-border bg-brand-surface p-4 shadow-brand-lg sm:hidden">
+        <div className="flex items-start gap-3">
+          <Image src="/icon-192.png" alt="" width={44} height={44} className="shrink-0 rounded-brand-lg" />
+          <div className="min-w-0 flex-1">
+            <p className="font-bold text-brand-ink">Allvino na sua tela inicial</p>
+            <p className="mt-1 text-sm leading-5 text-brand-ink-light">Acesse seus vinhos e o catálogo com mais praticidade.</p>
+            {showInstructions && <p className="mt-2 text-sm leading-5 text-brand-ink-light">Toque em <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong>.</p>}
+            <button type="button" onClick={() => { if (installAvailable) { void requestInstall(); } else { setShowInstructions(true); } }} className="mt-3 min-h-11 rounded-brand-lg bg-brand-primary px-4 text-sm font-bold text-white hover:bg-brand-primary-hover">{installAvailable ? 'Instalar aplicativo' : 'Como instalar'}</button>
+          </div>
+          <button type="button" onClick={dismiss} aria-label="Fechar convite para instalar" className="flex h-11 w-11 shrink-0 items-center justify-center text-brand-muted"><X className="h-5 w-5" aria-hidden="true" /></button>
+        </div>
+      </aside>
+    );
+  }
 
   const isAgeStep = step === 'age' || step === 'underage';
   const title = step === 'age' ? 'Você tem 18 anos ou mais?'
