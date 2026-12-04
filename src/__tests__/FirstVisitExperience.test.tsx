@@ -4,9 +4,12 @@ import { FirstVisitExperience } from '@/components/onboarding/FirstVisitExperien
 import { FIRST_VISIT_STORAGE_KEY, nextFirstVisitStep, readFirstVisitStep } from '@/lib/onboarding/firstVisit';
 
 vi.mock('@/lib/push/client', () => ({ registerPushSubscription: vi.fn().mockResolvedValue('login-required') }));
+const navigation = vi.hoisted(() => ({ pathname: '/' }));
+vi.mock('next/navigation', () => ({ usePathname: () => navigation.pathname }));
 
 describe('first visit flow', () => {
   beforeEach(() => {
+    navigation.pathname = '/';
     window.localStorage.clear();
     Object.defineProperty(window.navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (Linux; Android 14; Mobile)' });
   });
@@ -77,5 +80,44 @@ describe('first visit flow', () => {
     expect(readFirstVisitStep('location')).toBe('install');
     expect(readFirstVisitStep('install')).toBe('install');
     expect(nextFirstVisitStep('install')).toBe('notifications');
+  });
+
+  it('offers the native installation prompt to returning visitors and remembers a dismissal', async () => {
+    window.localStorage.setItem(FIRST_VISIT_STORAGE_KEY, 'done');
+    const prompt = vi.fn().mockResolvedValue(undefined);
+    render(<FirstVisitExperience />);
+    expect(screen.queryByRole('complementary', { name: 'Instalar aplicativo Allvino' })).not.toBeInTheDocument();
+    await act(async () => window.dispatchEvent(Object.assign(new Event('beforeinstallprompt'), {
+      preventDefault: vi.fn(), prompt, userChoice: Promise.resolve({ outcome: 'dismissed' }),
+    })));
+    expect(screen.getByRole('button', { name: 'Instalar aplicativo' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar convite para instalar' }));
+    expect(screen.queryByRole('complementary', { name: 'Instalar aplicativo Allvino' })).not.toBeInTheDocument();
+    expect(window.localStorage.getItem('allvino:install-reminder:v1')).toBeTruthy();
+    expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it('provides manual installation instructions on iPhone', async () => {
+    window.localStorage.setItem(FIRST_VISIT_STORAGE_KEY, 'done');
+    Object.defineProperty(window.navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' });
+    render(<FirstVisitExperience />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Como instalar' }));
+    expect(screen.getByText(/Adicionar à Tela de Início/)).toBeInTheDocument();
+  });
+
+  it('does not interrupt checkout or an installed app with the invitation', async () => {
+    window.localStorage.setItem(FIRST_VISIT_STORAGE_KEY, 'done');
+    navigation.pathname = '/checkout';
+    const { unmount } = render(<FirstVisitExperience />);
+    await act(async () => window.dispatchEvent(Object.assign(new Event('beforeinstallprompt'), {
+      preventDefault: vi.fn(), prompt: vi.fn(), userChoice: Promise.resolve({ outcome: 'accepted' }),
+    })));
+    expect(screen.queryByRole('complementary', { name: 'Instalar aplicativo Allvino' })).not.toBeInTheDocument();
+    unmount();
+    navigation.pathname = '/';
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }));
+    Object.defineProperty(window.navigator, 'userAgent', { configurable: true, value: 'iPhone' });
+    render(<FirstVisitExperience />);
+    expect(screen.queryByRole('complementary', { name: 'Instalar aplicativo Allvino' })).not.toBeInTheDocument();
   });
 });
