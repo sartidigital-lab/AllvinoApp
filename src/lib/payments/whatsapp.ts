@@ -1,5 +1,5 @@
 import {
-  MAX_CARD_INSTALLMENTS,
+  DEFAULT_MAX_CARD_INSTALLMENTS,
   normalizeCardInstallments,
 } from '@/lib/payments/terms';
 
@@ -53,7 +53,7 @@ export function buildCheckoutWhatsAppMessage(input: CheckoutWhatsAppMessageInput
       '*Pagamento:* Cartão de crédito via link',
       `*Parcelamento solicitado:* ${installments}x sem juros`,
       `*Valor por parcela:* ${formatCheckoutMoney(input.total / installments)}`,
-      `_Condição: até ${MAX_CARD_INSTALLMENTS}x sem juros, sem valor mínimo de pedido._`
+      `_Condição: até ${DEFAULT_MAX_CARD_INSTALLMENTS}x sem juros, sem valor mínimo de pedido._`
     );
   } else {
     lines.push('*Pagamento:* PIX — 5% de desconto aplicado, aguardando confirmação');

@@ -18,10 +18,11 @@ import {
 import { fetchDeliveryQuote } from '@/lib/database/delivery';
 import { calculateShippingFee, formatZipCode, normalizeZipCode, PICKUP_SCHEDULE_NOTICE } from '@/lib/delivery/rules';
 import { lookupCepAddress } from '@/lib/address/cep';
+import { useCheckoutSettings } from '@/hooks/useCheckoutSettings';
+import { calculatePickupDiscount, CARD_DISABLED_MESSAGE, PICKUP_DISCOUNT_PERCENT } from '@/lib/payments/checkoutSettings';
 import {
   calculatePixDiscount,
   getCardInstallmentOptions,
-  MAX_CARD_INSTALLMENTS,
   normalizeCardInstallments,
 } from '@/lib/payments/terms';
 import { createPaymentCheckout } from '@/lib/database/payments';
@@ -70,7 +71,9 @@ export default function CheckoutPage() {
   const [deliveryMessage, setDeliveryMessage] = useState<string | null>(null);
   const [unsupportedZip, setUnsupportedZip] = useState<string | null>(null);
   const [isCheckingDelivery, setIsCheckingDelivery] = useState(false);
-  const [pagamento, setPagamento] = useState('Pix');
+  const { settings, error: settingsError, reload: reloadSettings } = useCheckoutSettings(cart.length > 0);
+  const [preferredPayment, setPreferredPayment] = useState('Pix');
+  const pagamento = settings?.creditCardEnabled ? preferredPayment : 'Pix';
   const [installments, setInstallments] = useState(1);
   const [promotionCode, setPromotionCode] = useState('');
   const [isCouponOpen, setIsCouponOpen] = useState(false);
@@ -116,7 +119,7 @@ export default function CheckoutPage() {
     setEntrega(draft.entrega);
     setAddress(draft.address);
     setCep(draft.cep);
-    setPagamento(draft.pagamento);
+    setPreferredPayment(draft.pagamento);
     setInstallments(draft.installments);
     setPromotionCode(draft.promotionCode);
     setIsCouponOpen(Boolean(draft.promotionCode));
@@ -139,7 +142,7 @@ export default function CheckoutPage() {
     }
   }, []);
 
-  const pickupDiscount = entrega === 'retirada' ? cartTotal * 0.05 : 0;
+  const pickupDiscount = entrega === 'retirada' && settings?.pickupDiscountEnabled ? calculatePickupDiscount(cartTotal) : 0;
   const promotionDiscount = appliedPromotion ? calculatePromotionDiscount(appliedPromotion, cart) : 0;
   const nonPaymentDiscount = Math.min(cartTotal, pickupDiscount + promotionDiscount);
   const pixDiscount = pagamento === 'Pix'
@@ -149,8 +152,8 @@ export default function CheckoutPage() {
   const shippingFee = entrega === 'entrega' && deliveryZone ? calculateShippingFee(deliveryZone, cartTotal) : 0;
   const finalTotal = cartTotal - discount + shippingFee;
   const isShippingPending = entrega === 'entrega' && !deliveryZone;
-  const cardInstallmentOptions = getCardInstallmentOptions(finalTotal);
-  const selectedCardInstallments = normalizeCardInstallments(finalTotal, installments);
+  const cardInstallmentOptions = getCardInstallmentOptions(finalTotal, settings?.maxCardInstallments);
+  const selectedCardInstallments = normalizeCardInstallments(finalTotal, installments, settings?.maxCardInstallments);
   const cartItemsMessage = cart.map((item) => `${item.quantity}x ${item.name}`).join('\n');
   const unsupportedZipWhatsAppUrl = unsupportedZip
     ? `https://wa.me/${SALES_WHATSAPP_NUMBER}?text=${encodeURIComponent(
@@ -360,6 +363,7 @@ export default function CheckoutPage() {
   };
 
   const handleFinalizar = async () => {
+    if (!settings || settingsError) return;
     setCheckoutMessage(null);
     if (isCheckingDelivery || isCheckingPromotion || (draftToResume && user)) return;
     const deliveryAddress = formatDeliveryAddress(address);
@@ -434,6 +438,10 @@ export default function CheckoutPage() {
     );
 
     if (error || !order) {
+      if (error?.message === CARD_DISABLED_MESSAGE) {
+        setPreferredPayment('Pix');
+        reloadSettings();
+      }
       setCheckoutMessage(error?.message || 'Erro ao criar pedido. Tente novamente.');
       setIsLoading(false);
       return;
@@ -442,7 +450,7 @@ export default function CheckoutPage() {
     trackConversionEvent('order_created', { order_id: order.id, total: order.total_amount, delivery_method: entrega, payment_method: pagamento });
 
     const orderInstallments = isCardPayment
-      ? normalizeCardInstallments(order.total_amount, installments)
+      ? normalizeCardInstallments(order.total_amount, selectedCardInstallments, settings.maxCardInstallments)
       : 1;
     const { paymentUrl, error: paymentError } = await createPaymentCheckout(
       order.id,
@@ -546,7 +554,7 @@ export default function CheckoutPage() {
             </label>
             <label className="flex items-center gap-3 p-4 border rounded-2xl border-stone-200 cursor-pointer has-[:checked]:border-black has-[:checked]:bg-stone-50 transition">
               <input type="radio" name="entrega" value="retirada" checked={entrega === 'retirada'} onChange={() => setEntrega('retirada')} className="text-black focus:ring-0" />
-              <div className="flex-1"><p className="text-sm font-bold">Retirada na Loja <span className="ml-2 text-[10px] text-green-600">5% OFF</span></p><p className="mt-1 text-xs font-medium leading-5 text-stone-500">{PICKUP_SCHEDULE_NOTICE}</p></div>
+              <div className="flex-1"><p className="text-sm font-bold">Retirada na Loja {settings?.pickupDiscountEnabled && <span className="ml-2 text-[10px] text-green-600">{PICKUP_DISCOUNT_PERCENT}% OFF</span>}</p><p className="mt-1 text-xs font-medium leading-5 text-stone-500">{PICKUP_SCHEDULE_NOTICE}</p></div>
             </label>
           </div>
           {entrega === 'entrega' && (
@@ -736,12 +744,13 @@ export default function CheckoutPage() {
         <div className="bg-white rounded-3xl p-6 border border-stone-100 shadow-sm space-y-5">
           <h2 className="text-xs font-bold text-stone-400 uppercase tracking-widest border-b pb-2">Pagamento</h2>
           <select
+            aria-label="Forma de pagamento"
             value={pagamento}
-            onChange={(event) => setPagamento(event.target.value)}
+            onChange={(event) => setPreferredPayment(event.target.value)}
             className="w-full border-stone-200 rounded-2xl p-4 text-sm outline-none focus:border-black transition-colors font-bold"
           >
             <option value="Pix">Pix (Rápido e Seguro)</option>
-            <option value="Cartao (Link)">Cartão de Crédito</option>
+            {settings?.creditCardEnabled && <option value="Cartao (Link)">Cartão de Crédito</option>}
           </select>
           {pagamento === 'Pix' ? (
             <div className="space-y-2 rounded-2xl bg-emerald-50 p-4 text-xs font-bold text-emerald-800">
@@ -765,13 +774,19 @@ export default function CheckoutPage() {
                 </select>
               </label>
               <p className="text-xs font-bold text-stone-500">
-                Até {MAX_CARD_INSTALLMENTS}x sem juros, sem valor mínimo de pedido. Você será direcionado ao checkout seguro da Stone/Pagar.me; não coletamos dados do seu cartão.
+                Até {cardInstallmentOptions.length}x sem juros, sem valor mínimo de pedido. Você será direcionado ao checkout seguro da Stone/Pagar.me; não coletamos dados do seu cartão.
               </p>
             </div>
           )}
         </div>
 
       <div className="space-y-3">
+        {settingsError && (
+          <div className="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-center text-sm text-red-700">
+            <p role="alert">Não foi possível carregar as condições de pagamento.</p>
+            <button type="button" onClick={reloadSettings} className="mt-2 font-bold underline">Tentar novamente</button>
+          </div>
+        )}
         {checkoutMessage && (
           <div role="alert" className="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-center text-sm font-bold text-red-700">
             {checkoutMessage}
@@ -784,17 +799,19 @@ export default function CheckoutPage() {
         </p>
         <button
           onClick={handleFinalizar}
-          disabled={isLoading || isCheckingDelivery || isCheckingPromotion || Boolean(draftToResume && user)}
+          disabled={!settings || settingsError || isLoading || isCheckingDelivery || isCheckingPromotion || Boolean(draftToResume && user)}
           className="flex w-full items-center justify-center gap-3 rounded-3xl bg-lime-400 py-5 text-lg font-bold text-stone-950 shadow-xl shadow-lime-500/20 transition-colors hover:bg-lime-300 active:scale-95 disabled:opacity-50"
         >
           {pagamento === 'Pix' ? (
-            <span className="material-symbols-outlined text-[26px]">qr_code_2</span>
+            <span aria-hidden="true" className="material-symbols-outlined text-[26px]">qr_code_2</span>
           ) : (
             <svg aria-hidden="true" viewBox="0 0 32 32" className="hidden">
               <path d="M16.03 4C9.39 4 4 9.28 4 15.78c0 2.24.65 4.34 1.78 6.12L4.61 28l6.29-1.62A12.2 12.2 0 0 0 16.03 27C22.67 27 28 21.72 28 15.22 28 8.72 22.67 4 16.03 4Zm0 20.83c-1.66 0-3.28-.43-4.7-1.25l-.34-.2-3.73.96.99-3.55-.23-.37a9.36 9.36 0 0 1-1.49-5.07c0-5.3 4.38-9.62 9.76-9.62 5.37 0 9.19 4.02 9.19 9.49 0 5.3-4.09 9.61-9.45 9.61Zm5.37-7.2c-.29-.14-1.72-.83-1.99-.92-.27-.1-.46-.14-.66.14-.19.28-.76.92-.93 1.11-.17.19-.34.21-.63.07-.29-.14-1.23-.44-2.34-1.4-.86-.75-1.44-1.68-1.61-1.96-.17-.28-.02-.43.13-.57.13-.13.29-.34.43-.51.14-.16.19-.28.29-.47.1-.19.05-.35-.02-.5-.07-.14-.66-1.55-.9-2.13-.24-.56-.49-.49-.66-.5h-.56c-.19 0-.5.07-.76.35-.27.28-1 1-1 2.42 0 1.42 1.03 2.79 1.17 2.98.14.19 2.03 3.02 4.91 4.24.69.29 1.22.46 1.64.59.69.21 1.31.18 1.8.11.55-.08 1.72-.69 1.96-1.35.24-.67.24-1.24.17-1.35-.07-.11-.26-.18-.55-.32Z" />
             </svg>
           )}
-          {isCheckingDelivery || isCheckingPromotion || Boolean(draftToResume && user)
+          {!settings && !settingsError
+            ? 'CARREGANDO PAGAMENTO...'
+            : isCheckingDelivery || isCheckingPromotion || Boolean(draftToResume && user)
             ? 'ATUALIZANDO PEDIDO...'
             : isLoading
             ? 'PROCESSANDO...'

@@ -3,18 +3,20 @@ import { z } from 'zod';
 import { createAdminClient } from '@/utils/supabase/admin';
 import { createClient } from '@/utils/supabase/server';
 import { createPagarmePaymentLink, PagarmePaymentLinkError } from '@/lib/payments/pagarme';
+import { MAX_CARD_INSTALLMENTS } from '@/lib/payments/terms';
 import { auditSecurityEvent } from '@/lib/security/audit';
 import { checkRateLimitDistributed, getClientKey, rateLimitResponse } from '@/lib/security/rateLimit';
 
 const requestSchema = z.object({
   orderId: z.string().uuid(),
   paymentMethod: z.enum(['Pix', 'Cartao (Link)']),
-  installments: z.number().int().min(1).max(12).optional(),
+  installments: z.number().int().min(1).max(MAX_CARD_INSTALLMENTS).optional(),
 });
 
 type PaymentTransaction = {
   id: string;
   status: string;
+  installments: number;
   provider_payment_url: string | null;
 };
 
@@ -59,16 +61,14 @@ export async function POST(request: Request) {
   }
 
   const method = paymentMethod === 'Pix' ? 'pix' : 'credit_card';
-  const installments = method === 'credit_card'
-    ? Math.min(parsed.data.installments || 1, 3)
-    : 1;
+  const requestedInstallments = method === 'credit_card' ? parsed.data.installments ?? 1 : 1;
   const admin = createAdminClient();
   const { data: startedTransaction, error: beginError } = await admin.rpc('begin_pagarme_payment', {
     p_attempt_id: crypto.randomUUID(),
     p_order_id: order.id,
     p_user_id: user.id,
     p_method: method,
-    p_installments: installments,
+    p_installments: requestedInstallments,
     p_capture_mode: 'immediate',
   });
 
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
       orderId: order.id,
       amountCents: Math.round(Number(order.total_amount) * 100),
       paymentMethod: method,
-      installments,
+      installments: transaction.installments,
     });
     providerPaymentLinkId = paymentLink.id;
     failureStage = 'persist_payment_link';

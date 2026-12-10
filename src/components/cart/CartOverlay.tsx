@@ -7,19 +7,22 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, Checkbox, EmptyState, IconButton, ProductImage } from '@/components/ui';
 import { usePathname } from 'next/navigation';
 import { X } from 'lucide-react';
+import { useCheckoutSettings } from '@/hooks/useCheckoutSettings';
+import { calculatePickupDiscount, PICKUP_DISCOUNT_PERCENT } from '@/lib/payments/checkoutSettings';
 import { PICKUP_SCHEDULE_NOTICE } from '@/lib/delivery/rules';
 import { AUTH_STATE_EVENT, getBrowserSession } from '@/lib/auth/browserSession';
 import { trackConversionEvent } from '@/lib/analytics/conversionEvents';
 
 export function CartOverlay() {
   const { cart, isCartOpen, setIsCartOpen, updateQuantity, removeFromCart, cartTotal } = useCart();
+  const { settings } = useCheckoutSettings(isCartOpen && cart.length > 0);
   const [retirada, setRetirada] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const pathname = usePathname();
   const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
-  const discount = retirada ? cartTotal * 0.05 : 0;
+  const discount = retirada && settings?.pickupDiscountEnabled ? calculatePickupDiscount(cartTotal) : 0;
   const finalTotal = cartTotal - discount;
 
   useEffect(() => {
@@ -179,7 +182,7 @@ export function CartOverlay() {
           <div className="space-y-4 border-t bg-stone-50 px-6 pb-28 pt-6">
             <Checkbox
               label="Retirada na Loja"
-              description="Ganhe 5% de desconto"
+              description={settings?.pickupDiscountEnabled ? `Ganhe ${PICKUP_DISCOUNT_PERCENT}% de desconto` : undefined}
               checked={retirada}
               onChange={(e) => setRetirada(e.target.checked)}
             />

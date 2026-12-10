@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { normalizePromotionCode } from '@/lib/promotions/rules';
 import { normalizeZipCode } from '@/lib/delivery/rules';
+import { CARD_DISABLED_MESSAGE } from '@/lib/payments/checkoutSettings';
 import { checkoutRequestSchema } from '@/lib/validation/checkout';
 import { checkRateLimitDistributed, getClientKey, rateLimitResponse } from '@/lib/security/rateLimit';
 import { auditSecurityEvent } from '@/lib/security/audit';
@@ -28,6 +29,7 @@ const checkoutMessages = [
   'Ainda nao entregamos neste CEP.',
   'Modalidade de entrega invalida.',
   'Forma de pagamento invalida.',
+  CARD_DISABLED_MESSAGE,
   'Informe o endereco de entrega.',
 ] as const;
 
@@ -113,7 +115,7 @@ export async function POST(request: Request) {
 
   if (checkoutError || !orderId) {
     const message = getSafeCheckoutError(checkoutError);
-    const status = /estoque/i.test(message) ? 409 : 400;
+    const status = message === CARD_DISABLED_MESSAGE || /estoque/i.test(message) ? 409 : 400;
     if (checkoutError) {
       auditSecurityEvent('order.create_failed', { userId: user.id, code: checkoutError.code });
     }

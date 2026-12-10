@@ -68,6 +68,7 @@ export default function Sidebar() {
         { href: '/admin/estoque', label: 'Estoque', icon: 'inventory_2' },
         { href: '/admin/promocoes', label: 'Promoções', icon: 'campaign' },
         { href: '/admin/notificacoes', label: 'Notificações', icon: 'notifications' },
+        { href: '/admin/checkout', label: 'Checkout', icon: 'payments' },
         { href: '/admin/logistica', label: 'Logística', icon: 'local_shipping' },
         { href: '/admin/equipe', label: 'Equipe', icon: 'group' },
         { href: '/admin/perfil', label: 'Meu Perfil', icon: 'person_edit' },

@@ -2,6 +2,8 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useCheckoutSettings } from '@/hooks/useCheckoutSettings';
+import { PICKUP_DISCOUNT_PERCENT } from '@/lib/payments/checkoutSettings';
 import { useWine, useWines } from '@/hooks/useWines';
 import { useCart } from '@/context/CartContext';
 import { useToast } from '@/context/ToastContext';
@@ -54,6 +56,7 @@ export default function WineDetailPage() {
   const params = useParams();
   const id = params.id as string;
   const { wine, isLoading, error } = useWine(id);
+  const { settings } = useCheckoutSettings(Boolean(wine));
   const { wines } = useWines();
   const { addToCart, setIsCartOpen } = useCart();
   const { showToast } = useToast();
@@ -237,7 +240,7 @@ export default function WineDetailPage() {
               {deliveryQuote && <p role="status" className="mt-3 text-xs font-semibold text-stone-600">{deliveryQuote}</p>}
             </section>
             <aside className="rounded-brand-xl border border-emerald-200 bg-emerald-50/60 p-4">
-              <div className="flex items-start gap-3"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" /><div><p className="font-bold text-emerald-950">Retire na loja e ganhe <span className="text-emerald-700">5% de desconto</span></p><p className="mt-1 text-xs font-bold text-emerald-800">Comprando até às 19h30</p><p className="mt-2 text-xs leading-5 text-emerald-950/80">{PICKUP_SCHEDULE_NOTICE}</p><address className="mt-2 not-italic text-xs leading-5 text-emerald-950/80">Rua Goiânia, 339 - Itapuã, Vila Velha - ES, 29101-780</address></div></div>
+              <div className="flex items-start gap-3"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" /><div><p className="font-bold text-emerald-950">Retire na loja{settings?.pickupDiscountEnabled && <> e ganhe <span className="text-emerald-700">{PICKUP_DISCOUNT_PERCENT}% de desconto</span></>}</p><p className="mt-1 text-xs font-bold text-emerald-800">Comprando até às 19h30</p><p className="mt-2 text-xs leading-5 text-emerald-950/80">{PICKUP_SCHEDULE_NOTICE}</p><address className="mt-2 not-italic text-xs leading-5 text-emerald-950/80">Rua Goiânia, 339 - Itapuã, Vila Velha - ES, 29101-780</address></div></div>
             </aside>
             {wine.description && (
               <p className="text-stone-500 text-sm leading-relaxed">{wine.description}</p>

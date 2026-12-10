@@ -39,7 +39,7 @@ describe('Pagar.me hosted checkout', () => {
       orderId: '12345678-0000-4000-8000-000000000000',
       amountCents: 33000,
       paymentMethod: 'credit_card',
-      installments: 3,
+      installments: 6,
     });
 
     expect(payload.payment_settings).toEqual({
@@ -50,6 +50,9 @@ describe('Pagar.me hosted checkout', () => {
           { number: 1, total: 33000 },
           { number: 2, total: 33000 },
           { number: 3, total: 33000 },
+          { number: 4, total: 33000 },
+          { number: 5, total: 33000 },
+          { number: 6, total: 33000 },
         ],
       },
     });

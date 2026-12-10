@@ -7,6 +7,8 @@ import { clearCatalogReturn, readCatalogReturn, saveCatalogReturn } from '@/lib/
 import { saveCheckoutDraft } from '@/lib/auth/checkoutDraft';
 import type { Wine } from '@/types/database';
 
+const checkoutSettings = { creditCardEnabled: true, maxCardInstallments: 3, pickupDiscountEnabled: true };
+
 const fixture = vi.hoisted(() => ({
   cart: [] as Array<Wine & { quantity: number }>,
   wines: [] as Wine[],
@@ -56,7 +58,10 @@ beforeEach(() => {
   fixture.wines = Array.from({ length: 18 }, (_, index) => ({ ...wine, id: `wine-${index + 1}`, name: `Malbec ${index + 1}` }));
   clearCatalogReturn();
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => [] })));
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
+    ok: true,
+    json: async () => url === '/api/checkout/configuracoes' ? checkoutSettings : [],
+  })));
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 });
 
@@ -92,11 +97,15 @@ describe('UX de compra', () => {
     fixture.cart = [{ ...wine, quantity: 1 }];
     fixture.user = { id: 'user-1', name: 'Cliente', phone: '', birthDate: '' };
     fixture.createOrder.mockResolvedValue({ order: null, error: new Error('Teste') });
-    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ phone: '27992770952' }) }));
+    const fetchMock = vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () => url === '/api/checkout/configuracoes' ? checkoutSettings : { phone: '27992770952' },
+    }));
     vi.stubGlobal('fetch', fetchMock);
     window.history.replaceState(null, '', '/checkout');
     render(<CheckoutPage />);
     const input = await screen.findByLabelText('WhatsApp');
+    await screen.findByRole('option', { name: 'Cartão de Crédito' });
     fireEvent.click(screen.getByRole('radio', { name: /Retirada na Loja/ }));
     fireEvent.click(screen.getByRole('button', { name: /IR PARA PAGAMENTO/ }));
     expect(screen.getByText(/Informe um WhatsApp válido com DDD para finalizar/)).toBeVisible();
@@ -144,6 +153,39 @@ describe('UX de compra', () => {
     expect(screen.queryByText('Total estimado')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('CEP para calcular frete')).not.toBeInTheDocument();
     expect(fixture.createOrder).not.toHaveBeenCalled();
+  });
+
+  it('exibe seis parcelas sem juros e mantém o desconto de retirada quando habilitado', async () => {
+    fixture.cart = [{ ...wine, quantity: 1 }];
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ ...checkoutSettings, maxCardInstallments: 6 }),
+    })));
+    render(<CheckoutPage />);
+    await screen.findByRole('option', { name: 'Cartão de Crédito' });
+    fireEvent.click(screen.getByRole('radio', { name: /Retirada na Loja/ }));
+    expect(screen.getByText('5% OFF')).toBeVisible();
+    expect(screen.getByText('Outros descontos')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Forma de pagamento'), { target: { value: 'Cartao (Link)' } });
+    const installments = screen.getByLabelText('Parcelamento desejado');
+    expect(installments).toHaveValue('1');
+    expect(screen.getByRole('option', { name: /6x sem juros/ })).toBeVisible();
+    expect(screen.queryByRole('option', { name: /7x sem juros/ })).not.toBeInTheDocument();
+  });
+
+  it('mantém retirada e Pix disponíveis com cartão e desconto desativados', async () => {
+    fixture.cart = [{ ...wine, quantity: 1 }];
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ ...checkoutSettings, creditCardEnabled: false, pickupDiscountEnabled: false }),
+    })));
+    render(<CheckoutPage />);
+    expect(await screen.findByRole('button', { name: 'IR PARA PAGAMENTO PIX' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('radio', { name: /Retirada na Loja/ }));
+    expect(screen.queryByText('5% OFF')).not.toBeInTheDocument();
+    expect(screen.queryByText('Outros descontos')).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Cartão de Crédito' })).not.toBeInTheDocument();
+    expect(screen.getByText('Desconto PIX (5%)')).toBeVisible();
   });
 
   it('preserva o cupom recebido por link e oferece voltar quando o carrinho está vazio', async () => {
