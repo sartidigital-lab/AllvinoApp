@@ -144,6 +144,49 @@ describe('first visit flow', () => {
     expect(readFirstVisitStep('notifications')).toBe('done');
     expect(readFirstVisitStep('underage')).toBe('underage');
   });
+  it('shows only the age gate on a direct product visit, even after a reload in the same tab', () => {
+    navigation.pathname = '/catalogo/malbec-123';
+    const firstVisit = render(<FirstVisitExperience />);
+    expect(screen.getByRole('heading', { name: 'Você tem 18 anos ou mais?' })).toBeInTheDocument();
+    expect(screen.queryByText('Faça seu pré-cadastro')).toBeNull();
+    click('Tenho 18 anos ou mais');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    firstVisit.unmount();
+
+    navigation.pathname = '/catalogo';
+    const sameVisit = installedVisit();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Instalar aplicativo Allvino' })).toBeNull();
+    expect(fetch).not.toHaveBeenCalled();
+    sameVisit.unmount();
+
+    sessionStorage.clear();
+    installedVisit();
+    expect(screen.getByText('Deseja permitir notificações?')).toBeInTheDocument();
+  });
+
+  it('offers installation in a new session without interrupting checkout', () => {
+    navigation.pathname = '/catalogo/malbec-123';
+    const firstVisit = render(<FirstVisitExperience />);
+    click('Tenho 18 anos ou mais');
+    firstVisit.unmount();
+    sessionStorage.clear();
+
+    navigation.pathname = '/checkout';
+    const secondVisit = render(<FirstVisitExperience />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    navigation.pathname = '/catalogo';
+    secondVisit.rerender(<FirstVisitExperience />);
+    expect(screen.getByText('Leve a Allvino com você')).toBeInTheDocument();
+  });
+
+  it('keeps the usual onboarding when the product was reached from the storefront', () => {
+    const visit = render(<FirstVisitExperience />);
+    navigation.pathname = '/catalogo/malbec-123';
+    visit.rerender(<FirstVisitExperience />);
+    expect(screen.getByText('Faça seu pré-cadastro')).toBeInTheDocument();
+  });
+
   it('offers the native installation prompt to returning visitors and remembers a dismissal', async () => {
     window.localStorage.setItem(FIRST_VISIT_STORAGE_KEY, 'done');
     const prompt = vi.fn().mockResolvedValue(undefined);

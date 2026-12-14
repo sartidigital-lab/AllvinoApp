@@ -11,6 +11,7 @@ import { useCheckoutSettings } from '@/hooks/useCheckoutSettings';
 import { calculatePickupDiscount, PICKUP_DISCOUNT_PERCENT } from '@/lib/payments/checkoutSettings';
 import { PICKUP_SCHEDULE_NOTICE } from '@/lib/delivery/rules';
 import { AUTH_STATE_EVENT, getBrowserSession } from '@/lib/auth/browserSession';
+import { isDirectProductVisit } from '@/lib/onboarding/firstVisit';
 import { trackConversionEvent } from '@/lib/analytics/conversionEvents';
 
 export function CartOverlay() {
@@ -95,6 +96,8 @@ export function CartOverlay() {
   }, [isCartOpen, setIsCartOpen]);
 
   if (!isCartOpen) return null;
+
+  const goToCheckout = isAuthenticated || isDirectProductVisit();
 
   return (
     <div className="fixed inset-0 z-[60] flex justify-end">
@@ -194,12 +197,12 @@ export function CartOverlay() {
             </div>
             
             <Link 
-              href={isAuthenticated ? '/checkout' : '/?login=true&redirectTo=/checkout'}
+              href={goToCheckout ? '/checkout' : '/?login=true&redirectTo=/checkout'}
               onClick={() => setIsCartOpen(false)}
               className="w-full block"
             >
               <Button variant="primary" size="lg" className="w-full">
-                {isAuthenticated ? 'Ir para Pagamento' : 'Entrar ou criar conta'}
+                {goToCheckout ? 'Ir para Pagamento' : 'Entrar ou criar conta'}
               </Button>
             </Link>
             {isAuthenticated === false && (

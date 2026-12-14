@@ -2,9 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { CurrentUser, getCurrentUserFast } from '@/lib/auth/currentUser';
 import { formatPhone } from '@/lib/auth/customerRegistration';
+import { AUTH_STATE_EVENT } from '@/lib/auth/browserSession';
+import { isDirectProductVisit } from '@/lib/onboarding/firstVisit';
 import { normalizeCheckoutPhone } from '@/lib/auth/checkoutPhone';
 import { saveCheckoutDraft, takeCheckoutDraft, type CheckoutDraft } from '@/lib/auth/checkoutDraft';
 import { createOrder, getUserOrders } from '@/lib/database/orders';
@@ -54,7 +57,21 @@ function formatDeliveryAddress(address: AddressFields) {
   return [streetAndNumber, address.bairro, cityAndState].filter(Boolean).join(' - ');
 }
 
+function checkoutSignupUrl() {
+  const params = new URLSearchParams(window.location.search);
+  params.delete('login');
+  params.delete('mode');
+  params.delete('redirectTo');
+  const query = params.toString();
+  const returnTo = query ? `/checkout?${query}` : '/checkout';
+  params.set('login', 'true');
+  params.set('mode', 'signup');
+  params.set('redirectTo', returnTo);
+  return `/checkout?${params}`;
+}
+
 export default function CheckoutPage() {
+  const router = useRouter();
   const { cart, cartTotal, clearCart } = useCart();
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -88,6 +105,7 @@ export default function CheckoutPage() {
   const numberInputRef = useRef<HTMLInputElement>(null);
   const numberFocusTimeoutRef = useRef<number | null>(null);
   const trackedCheckoutStartRef = useRef(false);
+  const openedProductSignup = useRef(false);
 
   useEffect(() => {
     if (cart.length > 0 && !trackedCheckoutStartRef.current) {
@@ -97,19 +115,36 @@ export default function CheckoutPage() {
   }, [cart.length, cartTotal]);
 
   useEffect(() => {
+    let active = true;
+    let requestId = 0;
     const fetchUser = async () => {
+      const id = ++requestId;
       try {
         const currentUser = await getCurrentUserFast();
-        if (currentUser) setUser(currentUser);
+        if (active && requestId === id) setUser(currentUser);
       } catch {
         // Keep checkout accessible if the session cannot be loaded.
       } finally {
-        setAuthChecked(true);
+        if (active && requestId === id) setAuthChecked(true);
       }
     };
 
-    fetchUser();
+    void fetchUser();
+    window.addEventListener(AUTH_STATE_EVENT, fetchUser);
+    return () => {
+      active = false;
+      window.removeEventListener(AUTH_STATE_EVENT, fetchUser);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!authChecked || user || cart.length === 0 || openedProductSignup.current || !isDirectProductVisit()) return;
+    openedProductSignup.current = true;
+    if (new URLSearchParams(window.location.search).get('login') === 'true') return;
+
+    trackConversionEvent('checkout_auth_required', { item_count: cart.length, cart_total: cartTotal });
+    router.replace(checkoutSignupUrl(), { scroll: false });
+  }, [authChecked, user, cart.length, cartTotal, router]);
 
   useEffect(() => {
     let draft: CheckoutDraft | null = null;
@@ -373,12 +408,15 @@ export default function CheckoutPage() {
       return;
     }
 
-    if (entrega === 'entrega' && !deliveryAddress) {
+    const needsProductSignup = !user && isDirectProductVisit();
+    if (needsProductSignup && !authChecked) return;
+
+    if (!needsProductSignup && entrega === 'entrega' && !deliveryAddress) {
       setCheckoutMessage('Informe o seu endereço para entrega.');
       return;
     }
 
-    if (entrega === 'entrega' && !deliveryZone) {
+    if (!needsProductSignup && entrega === 'entrega' && !deliveryZone) {
       setCheckoutMessage('Calcule o frete para o CEP de entrega.');
       return;
     }
@@ -392,6 +430,10 @@ export default function CheckoutPage() {
           promotionCode, promotionApplied: Boolean(appliedPromotion) || Boolean(draftToResume?.promotionApplied && draftToResume.promotionCode === promotionCode),
         });
       } catch { /* Continue to sign-in if browser storage is unavailable. */ }
+      if (needsProductSignup) {
+        router.replace(checkoutSignupUrl(), { scroll: false });
+        return;
+      }
       const returnTo = `/checkout${window.location.search}`;
       const params = new URLSearchParams({ login: 'true', mode: 'signup', redirectTo: returnTo });
       window.location.assign(`/catalogo?${params.toString()}`);

@@ -3,6 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import CatalogoPage from '@/app/catalogo/page';
 import CheckoutPage from '@/app/checkout/page';
+import { CartOverlay } from '@/components/cart/CartOverlay';
+import { AuthModal } from '@/components/auth/AuthModal';
+import { announceAuthStateChange } from '@/lib/auth/browserSession';
+import { startVisit } from '@/lib/onboarding/firstVisit';
 import { clearCatalogReturn, readCatalogReturn, saveCatalogReturn } from '@/lib/catalog/browsingState';
 import { saveCheckoutDraft } from '@/lib/auth/checkoutDraft';
 import type { Wine } from '@/types/database';
@@ -11,6 +15,9 @@ const checkoutSettings = { creditCardEnabled: true, maxCardInstallments: 3, pick
 
 const fixture = vi.hoisted(() => ({
   cart: [] as Array<Wine & { quantity: number }>,
+  isCartOpen: false,
+  setIsCartOpen: vi.fn(),
+  replace: vi.fn(),
   wines: [] as Wine[],
   createOrder: vi.fn(),
   quote: vi.fn(),
@@ -18,9 +25,14 @@ const fixture = vi.hoisted(() => ({
   user: null as null | { id: string; name: string; phone: string; birthDate: string },
 }));
 
+vi.mock('next/navigation', () => ({
+  usePathname: () => window.location.pathname,
+  useSearchParams: () => new URLSearchParams(window.location.search),
+  useRouter: () => ({ replace: fixture.replace }),
+}));
 vi.mock('@/hooks/useWines', () => ({ useWines: () => ({ wines: fixture.wines, isLoading: false, isOffline: false }) }));
 vi.mock('@/context/CartContext', () => ({
-  useCart: () => ({ cart: fixture.cart, cartTotal: fixture.cart.length * 99, addToCart: vi.fn(), clearCart: vi.fn() }),
+  useCart: () => ({ cart: fixture.cart, cartTotal: fixture.cart.length * 99, addToCart: vi.fn(), clearCart: vi.fn(), isCartOpen: fixture.isCartOpen, setIsCartOpen: fixture.setIsCartOpen }),
 }));
 vi.mock('@/context/FavoritesContext', () => ({ useFavorites: () => ({ isFavorite: () => false, toggleFavorite: vi.fn() }) }));
 vi.mock('@/context/RecentlyViewedContext', () => ({ useRecentlyViewed: () => ({ recentlyViewed: [] }) }));
@@ -50,6 +62,9 @@ const wine: Wine = {
 
 beforeEach(() => {
   fixture.cart = [];
+  fixture.isCartOpen = false;
+  fixture.replace.mockReset();
+  window.history.replaceState(null, '', '/');
   sessionStorage.clear();
   fixture.quote.mockReset();
   fixture.promotion.mockReset();
@@ -79,6 +94,48 @@ describe('UX de compra', () => {
     fireEvent.click(summary);
     expect(screen.getByText('Malbec de teste')).toBeVisible();
   });
+  it('sends the direct product visitor to checkout and opens the full signup there', async () => {
+    startVisit('/catalogo/wine-1', 'registration');
+    fixture.cart = [{ ...wine, quantity: 1 }];
+    fixture.isCartOpen = true;
+    window.history.replaceState(null, '', '/catalogo/wine-1?utm_source=ad');
+    const overlay = render(<CartOverlay />);
+    expect(screen.getByRole('link', { name: 'Ir para Pagamento' })).toHaveAttribute('href', '/checkout');
+    overlay.unmount();
+
+    window.history.replaceState(null, '', '/checkout?cupom=VINHO');
+    const checkout = render(<><CheckoutPage /><AuthModal /></>);
+    await waitFor(() => expect(fixture.replace).toHaveBeenCalledOnce());
+    const signup = fixture.replace.mock.calls[0][0] as string;
+    const url = new URL(signup, window.location.origin);
+    expect(url.pathname).toBe('/checkout');
+    expect(url.searchParams.get('redirectTo')).toBe('/checkout?cupom=VINHO');
+
+    window.history.replaceState(null, '', signup);
+    checkout.rerender(<><CheckoutPage /><AuthModal /></>);
+    expect(await screen.findByLabelText('CPF')).toBeVisible();
+    expect(screen.getByLabelText(/Endereço completo/)).toBeVisible();
+
+    fixture.user = { id: 'user-1', name: 'Cliente de teste', phone: '27999999999', birthDate: '' };
+    window.history.replaceState(null, '', '/checkout?cupom=VINHO');
+    await act(async () => { announceAuthStateChange(); });
+    checkout.rerender(<><CheckoutPage /><AuthModal /></>);
+    expect(await screen.findByDisplayValue('Cliente de teste')).toBeVisible();
+    expect(screen.getByText('Seus itens (1)')).toBeVisible();
+    expect(fixture.replace).toHaveBeenCalledOnce();
+    expect(fixture.createOrder).not.toHaveBeenCalled();
+  });
+
+  it('leaves checkout available for an already authenticated direct product visitor', async () => {
+    startVisit('/catalogo/wine-1', 'done');
+    fixture.cart = [{ ...wine, quantity: 1 }];
+    fixture.user = { id: 'user-1', name: 'Cliente conectado', phone: '27999999999', birthDate: '' };
+    window.history.replaceState(null, '', '/checkout');
+    render(<CheckoutPage />);
+    expect(await screen.findByDisplayValue('Cliente conectado')).toBeVisible();
+    expect(fixture.replace).not.toHaveBeenCalled();
+  });
+
   it('retoma endereço e revalida frete e cupom depois da autenticação', async () => {
     fixture.cart = [{ ...wine, quantity: 1 }];
     fixture.user = { id: 'user-1', name: 'Cliente', phone: '27999999999', birthDate: '' };

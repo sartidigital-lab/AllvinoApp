@@ -11,6 +11,34 @@ export function readFirstVisitStep(value: string | null): FirstVisitStep {
   return value && savedSteps.includes(value as FirstVisitStep) ? value as FirstVisitStep : 'registration';
 }
 
+type VisitEntry = 'store' | 'product' | 'first-product';
+
+const VISIT_ENTRY_KEY = 'allvino:visit-entry:v1';
+
+export function startVisit(pathname: string, step: FirstVisitStep): VisitEntry {
+  const isProduct = /^\/catalogo\/[^/]+\/?$/.test(pathname);
+  const needsAge = step === 'registration' || step === 'age' || step === 'underage';
+  const initialEntry = isProduct ? (needsAge ? 'first-product' : 'product') : 'store';
+
+  try {
+    const entry = sessionStorage.getItem(VISIT_ENTRY_KEY);
+    if (entry === 'store' || entry === 'first-product' || entry === 'product') return entry;
+    sessionStorage.setItem(VISIT_ENTRY_KEY, initialEntry);
+  } catch {
+    // A newly opened product still starts with the age check if storage is unavailable.
+  }
+  return initialEntry;
+}
+
+export function isDirectProductVisit() {
+  try {
+    const entry = sessionStorage.getItem(VISIT_ENTRY_KEY);
+    return entry === 'first-product' || entry === 'product';
+  } catch {
+    return false;
+  }
+}
+
 const INVITES_KEY = 'allvino:push-invites:v1';
 const TWENTY_DAYS = 20 * 24 * 60 * 60 * 1000;
 

@@ -5,7 +5,7 @@ import { Bell, Download, ShieldCheck, Wine, X } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Input } from '@/components/ui/Input';
-import { FIRST_VISIT_STORAGE_KEY, readFirstVisitStep, reserveNotificationInvite, type FirstVisitStep } from '@/lib/onboarding/firstVisit';
+import { FIRST_VISIT_STORAGE_KEY, readFirstVisitStep, reserveNotificationInvite, startVisit, type FirstVisitStep } from '@/lib/onboarding/firstVisit';
 import { rememberContact } from '@/lib/onboarding/contactDraft';
 import { preRegistrationSchema, type PreRegistration } from '@/lib/onboarding/preRegistration';
 import { registerPushSubscription } from '@/lib/push/client';
@@ -54,6 +54,7 @@ export function FirstVisitExperience() {
   const [iosDevice, setIosDevice] = useState(false);
   const [showInstructions, setShowInstructions] = useState(false);
   const [step, setStep] = useState<FirstVisitStep>('done');
+  const [deferInvites, setDeferInvites] = useState(false);
   const [ready, setReady] = useState(false);
   const [installAvailable, setInstallAvailable] = useState(false);
   const [installed, setInstalled] = useState(false);
@@ -66,6 +67,9 @@ export function FirstVisitExperience() {
   const installPrompt = useRef<InstallPromptEvent | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
+
+  const modalStep = pathname === '/checkout' && (step === 'install' || step === 'notifications') ? 'done' : step;
+  const initialPathname = useRef(pathname);
 
   useEffect(() => {
     let removeServiceWorkerListener: (() => void) | undefined;
@@ -88,12 +92,16 @@ export function FirstVisitExperience() {
     }
 
     setInstalled(isInstalled());
+    let initialStep: FirstVisitStep = 'registration';
     try {
-      setStep(readFirstVisitStep(window.localStorage.getItem(FIRST_VISIT_STORAGE_KEY)));
+      initialStep = readFirstVisitStep(window.localStorage.getItem(FIRST_VISIT_STORAGE_KEY));
       if (window.localStorage.getItem(INSTALLED_KEY)) setInstalled(true);
-    } catch {
-      setStep('registration');
-    }
+    } catch { /* Keep the first-visit flow usable without local storage. */ }
+    const firstProductVisit = startVisit(initialPathname.current, initialStep) === 'first-product';
+    setDeferInvites(firstProductVisit);
+    if (firstProductVisit && initialStep === 'registration') initialStep = 'age';
+    if (firstProductVisit && initialStep === 'install') initialStep = 'done';
+    setStep(initialStep);
     setReady(true);
     setReminderAllowed(canShowInstallReminder());
     setIosDevice(/iphone|ipod|ipad/i.test(navigator.userAgent));
@@ -125,7 +133,7 @@ export function FirstVisitExperience() {
   }, []);
 
   useEffect(() => {
-    if (!ready || step === 'done') return;
+    if (!ready || modalStep === 'done') return;
     previousFocus.current = document.activeElement as HTMLElement;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -154,16 +162,17 @@ export function FirstVisitExperience() {
       document.removeEventListener('keydown', onKeyDown);
       previousFocus.current?.focus();
     };
-  }, [ready, step]);
+  }, [ready, modalStep]);
 
   useEffect(() => {
-    if (!ready || !installed || (step !== 'install' && step !== 'done') || inviteChecked.current) return;
+    if (!ready || deferInvites || pathname === '/checkout' || !installed ||
+        (step !== 'install' && step !== 'done') || inviteChecked.current) return;
     inviteChecked.current = true;
     saveStep('done');
     const canAsk = window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window &&
       'Notification' in window && Notification.permission === 'default';
     setStep(canAsk && reserveNotificationInvite() ? 'notifications' : 'done');
-  }, [ready, installed, step]);
+  }, [ready, deferInvites, pathname, installed, step]);
 
   const goTo = (next: FirstVisitStep) => {
     setPermissionMessage('');
@@ -186,6 +195,11 @@ export function FirstVisitExperience() {
   };
 
   const confirmAge = async () => {
+    if (deferInvites) {
+      saveStep('install');
+      setStep('done');
+      return;
+    }
     if (contact) {
       setSaving(true);
       setFormError('');
@@ -251,8 +265,8 @@ export function FirstVisitExperience() {
 
   if (!ready) return null;
 
-  if (step === 'done') {
-    if (installed || !reminderAllowed || !isMobileDevice() || isInstalled() || (pathname !== '/' && pathname !== '/catalogo') || (!installAvailable && !iosDevice)) return null;
+  if (modalStep === 'done') {
+    if (deferInvites || installed || !reminderAllowed || !isMobileDevice() || isInstalled() || (pathname !== '/' && pathname !== '/catalogo') || (!installAvailable && !iosDevice)) return null;
     const dismiss = () => { postponeInstallReminder(); setReminderAllowed(false); };
     return (
       <aside aria-label="Instalar aplicativo Allvino" className="fixed inset-x-3 bottom-24 z-40 mx-auto max-w-md rounded-brand-xl border border-brand-border bg-brand-surface p-4 shadow-brand-lg sm:hidden">
