@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import { AttributionCapture } from '@/components/analytics/AttributionCapture';
 import { GoogleTagManager } from '@/components/analytics/GoogleTagManager';
 import { WhatsAppButton } from '@/components/layout/WhatsAppButton';
+import { FirstVisitExperience } from '@/components/onboarding/FirstVisitExperience';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 
 export function isAdminRoute(pathname: string | null | undefined) {
@@ -25,6 +26,7 @@ export function CustomerOnlyExperience({ nonce }: CustomerOnlyExperienceProps) {
       <GoogleTagManager nonce={nonce} />
       <SiteFooter />
       <WhatsAppButton />
+      <FirstVisitExperience />
     </>
   );
 }

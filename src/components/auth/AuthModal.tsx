@@ -4,6 +4,7 @@ import { useSearchParams, useRouter, usePathname } from 'next/navigation'
 import { useEffect, useState, type FormEvent } from 'react'
 import { safeInternalRedirect } from '@/lib/auth/safeRedirect'
 import { getPasswordPolicyError } from '@/lib/auth/passwordPolicy'
+import { takeContact } from '@/lib/onboarding/contactDraft'
 import { formatCpf, formatPhone, getLocalToday, isValidCpf, isValidPhone, onlyDigits } from '@/lib/auth/customerRegistration'
 import { Modal, ModalHeader, ModalBody, Input, Button, Checkbox } from '@/components/ui'
 import { announceAuthStateChange } from '@/lib/auth/browserSession'
@@ -36,6 +37,15 @@ export function AuthModal() {
   useEffect(() => {
     setMode(requestedMode)
   }, [requestedMode])
+
+  useEffect(() => {
+    if (!isLoginOpen || mode !== 'signup') return
+    const contact = takeContact()
+    if (!contact || (email && email.trim().toLowerCase() !== contact.email)) return
+    setName(current => current || contact.name)
+    setEmail(current => current || contact.email)
+    setPhone(current => current || formatPhone(contact.whatsapp))
+  }, [isLoginOpen, mode, email])
 
   const closeModal = () => {
     const params = new URLSearchParams(searchParams)

@@ -3,21 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PushPreferences } from '@/components/push/PushPreferences';
 
-type AudienceUser = {
-  user_id: string;
-  user_name: string;
-  user_email: string | null;
-  user_phone: string | null;
-  registered_at: string;
-  notifications_enabled: boolean;
-  device_count: number;
-  device_types: string[] | null;
-  has_orders: boolean;
-  last_order_at: string | null;
-  days_without_purchase: number;
-  average_bottle_price: number | string | null;
-  average_order_ticket: number | string | null;
-};
+import type { AudienceUser } from '@/lib/push/audience';
 
 type Summary = {
   count: number;
@@ -59,6 +45,7 @@ export default function AdminNotificationsPage() {
   const [audienceMode, setAudienceMode] = useState<AudienceMode>('full');
   const [ticketMin, setTicketMin] = useState('');
   const [ticketMax, setTicketMax] = useState('');
+  const [onlyPending, setOnlyPending] = useState(false);
   const [search, setSearch] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -97,10 +84,16 @@ export default function AdminNotificationsPage() {
   const visibleUsers = useMemo(() => {
     if (!summary) return [];
     const term = search.trim().toLocaleLowerCase('pt-BR');
-    if (!term) return summary.users;
-    return summary.users.filter((user) => [user.user_name, user.user_email || '', user.user_phone || ''].join(' ').toLocaleLowerCase('pt-BR').includes(term));
-  }, [search, summary]);
+    const digits = term.replace(/\D/g, '');
+    return summary.users.filter(user => {
+      if (onlyPending && user.registration_status !== 'pending') return false;
+      return !term || [user.user_name, user.user_email || ''].join(' ').toLocaleLowerCase('pt-BR').includes(term) ||
+        (digits.length > 0 && (user.user_phone || '').replace(/\D/g, '').includes(digits));
+    });
+  }, [search, summary, onlyPending]);
 
+  const pendingCount = summary?.users.filter(user => user.registration_status === 'pending').length ?? 0;
+  const accounts = (summary?.users.length ?? 0) - pendingCount;
   const enabledUsers = summary?.users.filter((user) => user.notifications_enabled).length || 0;
   const usersWithOrders = summary?.users.filter((user) => user.has_orders).length || 0;
   const campaignDeviceCount = campaignUsers.reduce((total, user) => total + user.device_count, 0);
@@ -147,9 +140,10 @@ export default function AdminNotificationsPage() {
         </button>
       </div>
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Resumo de notificações">
-        <Metric label="Base cadastrada" value={summary ? summary.users.length : '—'} detail="Contas de clientes ativas" />
-        <Metric label="Notificações habilitadas" value={summary ? enabledUsers : '—'} detail={summary ? `${summary.users.length - enabledUsers} não habilitaram` : '—'} />
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Resumo de notificações">
+        <Metric label="Base cadastrada" value={summary ? accounts : '—'} detail="Contas de clientes ativas" />
+        <Metric label="Pré-cadastros" value={summary ? pendingCount : '—'} detail="Contatos sem conta" />
+        <Metric label="Notificações habilitadas" value={summary ? enabledUsers : '—'} detail={summary ? `${accounts - enabledUsers} não habilitaram` : '—'} />
         <Metric label="Dispositivos inscritos" value={summary ? summary.count : '—'} detail="Um usuário pode ter mais de um dispositivo" />
         <Metric label="Clientes com pedido" value={summary ? usersWithOrders : '—'} detail="Histórico válido de compra" />
       </section>
@@ -157,7 +151,11 @@ export default function AdminNotificationsPage() {
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <section className="overflow-hidden rounded-brand-xl border border-brand-border bg-brand-surface">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-brand-border p-5">
-            <div><h2 className="font-serif text-xl font-bold text-brand-ink">Base de usuários</h2><p className="mt-1 text-sm text-brand-ink-light">Dados de compra, contato e permissões por conta.</p></div>
+            <div><h2 className="font-serif text-xl font-bold text-brand-ink">Base de usuários</h2><p className="mt-1 text-sm text-brand-ink-light">Contas e pré-cadastros. Só dispositivos habilitados recebem push.</p></div>
+            <label className="flex items-center gap-2 text-sm font-semibold text-brand-ink">
+              <input type="checkbox" checked={onlyPending} onChange={event => setOnlyPending(event.target.checked)} className="accent-brand-primary" />
+              Só pré-cadastros
+            </label>
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar usuário, e-mail ou WhatsApp" className="min-h-10 rounded-brand-lg border border-brand-border bg-white px-3 text-sm outline-none focus:border-brand-primary" />
           </div>
           <div className="overflow-x-auto">
@@ -204,7 +202,10 @@ function Metric({ label, value, detail }: { label: string; value: number | strin
 }
 
 function AudienceRow({ user }: { user: AudienceUser }) {
-  return <tr className="align-top text-brand-ink"><td className="px-5 py-4"><p className="font-bold">{user.user_name}</p><p className="mt-1 text-xs text-brand-muted">{user.user_email || 'E-mail não informado'}</p></td><td className="px-4 py-4 font-bold">{formatPhone(user.user_phone)}</td><td className="px-4 py-4"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${user.notifications_enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'}`}>{user.notifications_enabled ? 'Habilitadas' : 'Não habilitadas'}</span><p className="mt-1 text-xs text-brand-muted">{user.notifications_enabled ? `${user.device_count} dispositivo${user.device_count === 1 ? '' : 's'}` : 'Sem assinatura push'}</p></td><td className="px-4 py-4 font-medium">{getDeviceLabel(user)}</td><td className="px-4 py-4"><p className="font-bold">{user.has_orders ? 'Já fez pedido' : 'Ainda não comprou'}</p><p className="mt-1 text-xs text-brand-muted">{user.has_orders && user.last_order_at ? `Última compra: ${formatDate(user.last_order_at)} · ${user.days_without_purchase} dias` : `Cadastro: ${formatDate(user.registered_at)} · ${user.days_without_purchase} dias`}</p></td><td className="px-4 py-4 font-bold">{user.has_orders ? formatMoney(user.average_bottle_price) : '—'}</td><td className="px-5 py-4 font-bold">{user.has_orders ? formatMoney(user.average_order_ticket) : '—'}</td></tr>;
+  return <tr className="align-top text-brand-ink"><td className="px-5 py-4"><p className="font-bold">{user.user_name}</p>
+    {user.registration_status !== 'account' && <span className="mt-1 inline-block rounded-full bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-900">
+      {user.registration_status === 'pending' ? 'Pré-cadastro' : 'Veio do pré-cadastro'}
+    </span>}<p className="mt-1 text-xs text-brand-muted">{user.user_email || 'E-mail não informado'}</p></td><td className="px-4 py-4 font-bold">{formatPhone(user.user_phone)}</td><td className="px-4 py-4"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${user.notifications_enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'}`}>{user.notifications_enabled ? 'Habilitadas' : 'Não habilitadas'}</span><p className="mt-1 text-xs text-brand-muted">{user.notifications_enabled ? `${user.device_count} dispositivo${user.device_count === 1 ? '' : 's'}` : 'Sem assinatura push'}</p></td><td className="px-4 py-4 font-medium">{getDeviceLabel(user)}</td><td className="px-4 py-4"><p className="font-bold">{user.has_orders ? 'Já fez pedido' : 'Ainda não comprou'}</p><p className="mt-1 text-xs text-brand-muted">{user.registration_status === 'pending' ? 'Pré-cadastro em ' + formatDate(user.registered_at) : user.has_orders && user.last_order_at ? `Última compra: ${formatDate(user.last_order_at)} · ${user.days_without_purchase} dias` : `Cadastro: ${formatDate(user.registered_at)} · ${user.days_without_purchase} dias`}</p></td><td className="px-4 py-4 font-bold">{user.has_orders ? formatMoney(user.average_bottle_price) : '—'}</td><td className="px-5 py-4 font-bold">{user.has_orders ? formatMoney(user.average_order_ticket) : '—'}</td></tr>;
 }
 
 function AudienceOption({ selected, onChange, title, detail }: { selected: boolean; onChange: () => void; title: string; detail: string }) {

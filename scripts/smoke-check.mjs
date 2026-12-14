@@ -14,11 +14,15 @@ const checks = [
   },
   {
     file: 'src/app/layout.tsx',
-    includes: ['FirstVisitExperience', 'CustomerOnlyExperience'],
+    includes: ['PushSubscriptionManager', 'CustomerOnlyExperience'],
+  },
+  {
+    file: 'src/components/layout/CustomerOnlyExperience.tsx',
+    includes: ['FirstVisitExperience', 'isAdminRoute'],
   },
   {
     file: 'src/components/onboarding/FirstVisitExperience.tsx',
-    includes: ['Tenho 18 anos ou mais', 'Acesso restrito a maiores de 18 anos', "navigator.serviceWorker", ".register('/sw.js'"],
+    includes: ['Continuar sem cadastro', 'appinstalled', 'Tenho 18 anos ou mais', 'Acesso restrito a maiores de 18 anos', "navigator.serviceWorker", ".register('/sw.js'"],
   },
   {
     file: 'src/app/api/admin/notificacoes/route.ts',
