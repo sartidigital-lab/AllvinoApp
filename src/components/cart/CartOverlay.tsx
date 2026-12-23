@@ -4,7 +4,8 @@ import { useCart } from '@/context/CartContext';
 import Link from 'next/link';
 import { formatCatalogDiscountPercent } from '@/components/catalog/WinePrice';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Checkbox, EmptyState, IconButton, ProductImage } from '@/components/ui';
+import { getMaxCartQuantity } from '@/lib/catalog/sanitizeWine';
+import { Checkbox, EmptyState, IconButton, ProductImage } from '@/components/ui';
 import { usePathname } from 'next/navigation';
 import { X } from 'lucide-react';
 import { useCheckoutSettings } from '@/hooks/useCheckoutSettings';
@@ -100,7 +101,7 @@ export function CartOverlay() {
   const goToCheckout = isAuthenticated || isDirectProductVisit();
 
   return (
-    <div className="fixed inset-0 z-[60] flex justify-end">
+    <div className="fixed inset-0 z-[90] flex justify-end">
       {/* Backdrop */}
       <div 
         className="absolute inset-0 bg-black/40 backdrop-blur-sm" 
@@ -113,7 +114,7 @@ export function CartOverlay() {
         role="dialog"
         aria-modal="true"
         aria-labelledby="cart-title"
-        className="relative flex h-full w-full max-w-md flex-col bg-white shadow-2xl animate-in slide-in-from-right duration-300"
+        className="relative flex h-full w-full max-w-md flex-col overflow-y-auto bg-white shadow-2xl animate-in slide-in-from-right duration-300"
       >
         <div className="p-6 border-b flex justify-between items-center">
           <h2 id="cart-title" className="text-xl font-bold">Sua Seleção</h2>
@@ -125,23 +126,23 @@ export function CartOverlay() {
           />
         </div>
         
-        <div className="flex-1 overflow-y-auto p-6 space-y-4 no-scrollbar">
+        <div className="min-h-40 flex-1 space-y-4 overflow-y-auto p-4 no-scrollbar sm:p-6">
           {cart.length === 0 ? (
             <EmptyState icon="shopping_cart" title="Seu carrinho está vazio" description='Explore nosso catálogo e adicione vinhos deliciosos.' />
           ) : (
             cart.map((item) => (
-              <div key={item.id} className="flex gap-4 items-center border-b pb-4">
+              <div key={item.id} className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-4 gap-y-2 border-b border-stone-200 pb-4">
                 <ProductImage
                   src={item.image_url}
                   alt={item.name}
                   width={64}
                   height={80}
                   sizes="64px"
-                  className="h-20 w-16 object-contain mix-blend-multiply"
+                  className="row-span-2 h-24 w-16 object-contain mix-blend-multiply"
                 />
                 <div className="flex-1">
                   <p className="font-bold text-sm line-clamp-2">{item.name}</p>
-                  <div className="flex items-center gap-2 text-xs">
+                  <div className="mt-1 flex flex-wrap items-center gap-2 whitespace-nowrap text-sm">
                     {item.discount_percent && item.original_price > item.price && (
                       <span className="text-stone-400 line-through">R$ {item.original_price.toFixed(2).replace('.', ',')}</span>
                     )}
@@ -161,14 +162,15 @@ export function CartOverlay() {
                   <button 
                     onClick={() => updateQuantity(item.id, 1)} 
                     aria-label={`Aumentar quantidade de ${item.name}`}
-                    className="flex h-10 w-10 items-center justify-center rounded-lg border font-bold hover:bg-stone-100"
+                    disabled={item.quantity >= Math.min(item.stock, getMaxCartQuantity())}
+                    className="flex h-10 w-10 items-center justify-center rounded-lg border font-bold hover:bg-stone-100 disabled:opacity-40"
                   >
                     +
                   </button>
                   <button 
                     onClick={() => removeFromCart(item.id)} 
                     aria-label={`Remover ${item.name} do carrinho`}
-                    className="ml-1 flex h-10 w-10 items-center justify-center text-stone-300 hover:text-red-500"
+                    className="ml-auto flex h-10 w-10 items-center justify-center text-stone-500 hover:text-red-500"
                     title="Remover"
                   >
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.5" stroke="currentColor" className="w-5 h-5">
@@ -182,7 +184,7 @@ export function CartOverlay() {
         </div>
         
         {cart.length > 0 && (
-          <div className="space-y-4 border-t bg-stone-50 px-6 pb-28 pt-6">
+          <div className="space-y-3 border-t border-stone-200 bg-stone-50 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5">
             <Checkbox
               label="Retirada na Loja"
               description={settings?.pickupDiscountEnabled ? `Ganhe ${PICKUP_DISCOUNT_PERCENT}% de desconto` : undefined}
@@ -199,15 +201,16 @@ export function CartOverlay() {
             <Link 
               href={goToCheckout ? '/checkout' : '/?login=true&redirectTo=/checkout'}
               onClick={() => setIsCartOpen(false)}
-              className="w-full block"
+              className="flex min-h-12 w-full items-center justify-center rounded-brand-lg bg-brand-primary px-6 py-3 text-base font-bold text-white hover:bg-brand-primary-hover"
             >
-              <Button variant="primary" size="lg" className="w-full">
-                {goToCheckout ? 'Ir para Pagamento' : 'Entrar ou criar conta'}
-              </Button>
+              {goToCheckout ? 'Ir para Pagamento' : 'Entrar ou criar conta'}
             </Link>
-            {isAuthenticated === false && (
+            {isAuthenticated === false && !goToCheckout && (
               <p className="text-center text-xs font-medium text-stone-500">Entre ou crie sua conta para finalizar o pedido.</p>
             )}
+            <button type="button" onClick={() => setIsCartOpen(false)} className="min-h-11 w-full text-sm font-bold text-stone-700 underline underline-offset-4">
+              Continuar comprando
+            </button>
           </div>
         )}
       </div>

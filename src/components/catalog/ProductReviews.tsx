@@ -39,7 +39,10 @@ function formatReviewDate(value: string) {
   return new Intl.DateTimeFormat('pt-BR', { month: 'long', year: 'numeric' }).format(new Date(value));
 }
 
-export function ProductReviews({ productId }: { productId: string }) {
+export function ProductReviews({ productId, onSummary }: {
+  productId: string;
+  onSummary?: (summary: ReviewPayload['summary']) => void;
+}) {
   const [payload, setPayload] = useState<ReviewPayload | null>(null);
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
@@ -58,6 +61,7 @@ export function ProductReviews({ productId }: { productId: string }) {
       if (!response.ok) throw new Error(data.error || 'Não foi possível carregar as avaliações.');
 
       setPayload(data);
+      onSummary?.(data.summary);
       setRating(data.viewer.review?.rating || 0);
       setComment(data.viewer.review?.comment || '');
     } catch (error) {
@@ -65,7 +69,7 @@ export function ProductReviews({ productId }: { productId: string }) {
     } finally {
       setIsLoading(false);
     }
-  }, [productId]);
+  }, [productId, onSummary]);
 
   useEffect(() => {
     void loadReviews();
@@ -101,8 +105,8 @@ export function ProductReviews({ productId }: { productId: string }) {
   const redirectTo = encodeURIComponent(`/catalogo/${productId}`);
 
   return (
-    <section className="mt-12 grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]" aria-labelledby="reviews-title">
-      <div className="rounded-brand-2xl border border-stone-200 bg-white p-5 sm:p-6">
+    <section id="avaliacoes" className="mt-10 grid scroll-mt-24 gap-6 border-t border-stone-200 pt-8 lg:grid-cols-[minmax(0,1fr)_360px]" aria-labelledby="reviews-title">
+      <div>
         <div className="flex flex-wrap items-end justify-between gap-3 border-b border-stone-100 pb-5">
           <div>
             <h2 id="reviews-title" className="font-serif text-2xl font-bold">Avaliações</h2>
@@ -137,11 +141,11 @@ export function ProductReviews({ productId }: { productId: string }) {
             ))}
           </div>
         ) : (
-          <p className="py-8 text-sm text-stone-500">Este produto ainda não tem avaliações. Seja o primeiro cliente a avaliar.</p>
+          <p className="py-4 text-sm text-stone-600">Este produto ainda não tem avaliações. Seja o primeiro cliente a avaliar.</p>
         )}
       </div>
 
-      <aside className="h-fit rounded-brand-2xl border border-stone-200 bg-stone-50 p-5 sm:p-6" aria-labelledby="review-form-title">
+      <aside className="h-fit lg:border-l lg:border-stone-200 lg:pl-8" aria-labelledby="review-form-title">
         <h2 id="review-form-title" className="font-serif text-xl font-bold">Avalie este produto</h2>
         {isLoading ? (
           <p className="mt-3 text-sm text-stone-500">Verificando se você pode avaliar...</p>

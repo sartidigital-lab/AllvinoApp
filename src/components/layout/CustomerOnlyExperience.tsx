@@ -25,7 +25,7 @@ export function CustomerOnlyExperience({ nonce }: CustomerOnlyExperienceProps) {
       <AttributionCapture />
       <GoogleTagManager nonce={nonce} />
       <SiteFooter />
-      <WhatsAppButton />
+      {!pathname?.startsWith('/catalogo/') && <WhatsAppButton />}
       <FirstVisitExperience />
     </>
   );

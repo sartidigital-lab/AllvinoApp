@@ -35,7 +35,7 @@ export function WineDetailSkeleton() {
     <div className="max-w-6xl mx-auto px-4 py-8">
       <Skeleton className="h-8 w-32 mb-6" />
       <div className="grid lg:grid-cols-2 gap-8">
-        <Skeleton className="aspect-[3/4] w-full rounded-2xl" />
+        <Skeleton className="h-[clamp(215px,31dvh,320px)] w-full lg:h-[clamp(460px,65dvh,640px)]" />
         <div className="space-y-6">
           <Skeleton className="h-4 w-32" />
           <Skeleton className="h-10 w-3/4" />

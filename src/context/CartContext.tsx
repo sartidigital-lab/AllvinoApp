@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { Wine } from '@/types/database';
 import { fetchWinesFromSupabase } from '@/lib/database/wines';
 import { getMaxCartQuantity, sanitizeCartItems, sanitizeStoredCartItems, sanitizeWine, StoredCartItem } from '@/lib/catalog/sanitizeWine';
@@ -10,9 +10,10 @@ export type CartItem = Wine & { quantity: number };
 
 type CartContextType = {
   cart: CartItem[];
+  isCartReady: boolean;
   isCartOpen: boolean;
   setIsCartOpen: (isOpen: boolean) => void;
-  addToCart: (wine: Wine) => void;
+  addToCart: (wine: Wine, quantity?: number) => number;
   addManyToCart: (items: CartItem[]) => void;
   removeFromCart: (id: string) => void;
   updateQuantity: (id: string, delta: number) => void;
@@ -43,7 +44,13 @@ function hydrateCartItems(storedItems: StoredCartItem[], catalog: Wine[]): CartI
 }
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cart, renderCart] = useState<CartItem[]>([]);
+  // Keep batched actions in sync without firing analytics inside a React state updater.
+  const currentCart = useRef<CartItem[]>([]);
+  const setCart = (change: React.SetStateAction<CartItem[]>) => {
+    currentCart.current = typeof change === 'function' ? change(currentCart.current) : change;
+    renderCart(currentCart.current);
+  };
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
 
@@ -86,22 +93,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }, [cart, isInitialized]);
 
-  const addToCart = (wine: Wine) => {
+  const addToCart = (wine: Wine, quantity = 1) => {
     const safeWine = sanitizeWine(wine);
-    if (!safeWine) return;
+    if (!safeWine || !Number.isInteger(quantity) || quantity < 1) return 0;
+    const items = currentCart.current;
+    const existing = items.find(item => item.id === safeWine.id);
+    const previous = existing?.quantity ?? 0;
+    const added = Math.min(quantity, Math.min(safeWine.stock, getMaxCartQuantity()) - previous);
+    if (added <= 0) return 0;
 
-    trackAddToCart(safeWine);
-
-    setCart((prev) => {
-      const existing = prev.find((item) => item.id === safeWine.id);
-      if (existing) {
-        const maxQuantity = safeWine.stock > 0 ? Math.min(safeWine.stock, getMaxCartQuantity()) : getMaxCartQuantity();
-        return prev.map((item) =>
-          item.id === safeWine.id ? { ...item, quantity: Math.min(maxQuantity, item.quantity + 1) } : item
-        );
-      }
-      return [...prev, { ...safeWine, quantity: 1 }];
-    });
+    const next = { ...safeWine, quantity: previous + added };
+    setCart(existing ? items.map(item => item.id === next.id ? next : item) : [...items, next]);
+    trackAddToCart(safeWine, added);
+    return added;
   };
 
   const addManyToCart = (items: CartItem[]) => {
@@ -154,6 +158,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     <CartContext.Provider
       value={{
         cart,
+        isCartReady: isInitialized,
         isCartOpen,
         setIsCartOpen,
         addToCart,
