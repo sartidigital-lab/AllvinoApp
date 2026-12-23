@@ -11,6 +11,8 @@ import { useCart } from '@/context/CartContext';
 import { useRecentlyViewed } from '@/context/RecentlyViewedContext';
 import { ProductImage, WineDetailSkeleton } from '@/components/ui';
 import { ProductPhoto } from '@/components/catalog/ProductPhoto';
+import { WineGuide } from '@/components/catalog/WineGuide';
+import { recommendedWines, type ProfileResponse } from '@/lib/catalog/wineProfile';
 import { ProductDelivery } from '@/components/catalog/ProductDelivery';
 import { ProductReviews } from '@/components/catalog/ProductReviews';
 import { WhatsAppButton } from '@/components/layout/WhatsAppButton';
@@ -55,6 +57,17 @@ function ProductPage({ id }: { id: string }) {
 function ProductDetail({ wine, returnHref }: { wine: Wine; returnHref: string }) {
   const { cart, cartTotal, addToCart, setIsCartOpen, isCartOpen, isCartReady } = useCart();
   const { settings } = useCheckoutSettings();
+  const [info, setInfo] = useState<ProfileResponse>();
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/catalogo/' + wine.id + '/perfil', { signal: controller.signal, cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (data?.published && !controller.signal.aborted) setInfo(data);
+      })
+      .catch(() => { /* The catalog remains usable when optional editorial data is offline. */ });
+    return () => controller.abort();
+  }, [wine.id]);
   const [requested, setRequested] = useState(1);
   const [justAdded, setJustAdded] = useState(false);
   const [summary, setSummary] = useState<{ reviewCount: number; averageRating: number } | null>(null);
@@ -87,7 +100,8 @@ function ProductDetail({ wine, returnHref }: { wine: Wine; returnHref: string })
   const intro = description && description.length > 110
     ? description.match(/^.{35,108}?[.!?](?=\s)/)?.[0] ?? description.slice(0, 105).replace(/\s+\S*$/, '') + '…'
     : description;
-  const [expanded, setExpanded] = useState(false);
+  const lead = info?.profile.introduction || intro;
+  const story = description !== lead ? description : undefined;
   const buttonClass = 'min-h-12 rounded-lg bg-[#a51b29] px-3 py-3 text-sm font-bold text-white transition-colors hover:bg-[#841324] disabled:bg-stone-400 sm:text-base';
 
   function buy() {
@@ -106,7 +120,7 @@ function ProductDetail({ wine, returnHref }: { wine: Wine; returnHref: string })
         <ArrowLeft size={17} aria-hidden="true" /> Voltar ao catálogo
       </Link>
       <div className="grid items-start gap-5 lg:grid-cols-[1.06fr_1fr] lg:gap-14">
-        <ProductPhoto wine={wine} />
+        <ProductPhoto wine={wine} gallery={info?.profile.gallery} />
         <section className="min-w-0 lg:py-2" aria-labelledby="wine-name">
           {origin && <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#84192b]">{origin}</p>}
           <h1 id="wine-name" className="mt-1.5 break-words font-serif text-[2rem] font-bold leading-[1.13] tracking-tight sm:text-4xl lg:text-[2.65rem]">{wine.name}</h1>
@@ -117,10 +131,10 @@ function ProductDetail({ wine, returnHref }: { wine: Wine; returnHref: string })
             </a>
           )}
           {style && <p className="mt-2 text-sm font-bold text-stone-700">{style}</p>}
-          {description && (
+          {lead && (
             <p className="mt-3 break-words text-[15px] leading-6 text-stone-600 lg:text-base">
-              {expanded ? description : intro}{' '}
-              {description !== intro && <button type="button" className="text-sm font-bold text-[#84192b] underline underline-offset-4" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Ler menos' : 'Ler mais'}</button>}
+              {lead}{' '}
+              {story && <a className="text-sm font-bold text-[#84192b] underline underline-offset-4" href="#guia">Ler mais</a>}
             </p>
           )}
 
@@ -176,40 +190,30 @@ function ProductDetail({ wine, returnHref }: { wine: Wine; returnHref: string })
           </button>
         </div>
       )}
+      <WineGuide wine={wine} story={story} profile={info?.profile} />
       <ProductReviews productId={wine.id} onSummary={setSummary} />
-      <SimilarWines wine={wine} />
+      <SimilarWines wine={wine} info={info} />
       <Link href={returnHref} className="mt-8 inline-flex min-h-11 items-center gap-2 font-bold text-[#84192b] hover:underline"><ArrowLeft size={17} /> Continuar comprando</Link>
     </main>
   );
 }
 
-function SimilarWines({ wine }: { wine: Wine }) {
+function SimilarWines({ wine, info }: { wine: Wine; info?: ProfileResponse }) {
   const { wines } = useWines();
-  const similar = wines
-    .filter(item => item.id !== wine.id && item.stock > 0 && item.published)
-    .map(item => ({
-      item,
-      score: (wine.type && item.type === wine.type ? 4 : 0)
-        + (wine.grape && item.grape === wine.grape ? 3 : 0)
-        + (wine.region && item.region === wine.region ? 2 : 0)
-        + (wine.category && item.category === wine.category ? 1 : 0),
-    }))
-    .filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - a.score || Math.abs(a.item.price - wine.price) - Math.abs(b.item.price - wine.price))
-    .slice(0, 3);
+  const similar = recommendedWines(wine, wines, info);
 
   if (!similar.length) return null;
   return (
     <section className="mt-10 border-t border-stone-200 pt-8">
       <h2 className="mb-5 font-serif text-2xl font-bold">Você também pode gostar</h2>
       <div className="grid gap-4 sm:grid-cols-3 sm:gap-6">
-        {similar.map(({ item }) => (
+        {similar.map(({ item, reason }) => (
           <Link key={item.id} href={`/catalogo/${item.id}`} className="group flex items-center gap-4 sm:block">
             <div className="w-24 shrink-0 rounded-md bg-[#f2ede3] p-2 sm:mb-3 sm:w-full sm:p-5">
               <ProductImage src={item.image_url} alt={item.name} width={300} height={400} sizes="(min-width: 640px) 30vw, 96px" className="h-24 w-full object-contain mix-blend-multiply transition-transform group-hover:scale-105 sm:h-44" />
             </div>
             <div>
-              <p className="text-xs text-stone-600">{[item.type, item.region].filter(Boolean).join(' · ')}</p>
+              <p className="text-xs text-stone-600">{reason}</p>
               <p className="mt-1 font-serif font-bold group-hover:underline">{item.name}</p>
               <p className="mt-1 font-bold text-[#84192b]">{formatMoney(item.price)}</p>
             </div>

@@ -9,6 +9,7 @@ import { readStockImportRows } from '@/lib/stock/importFile';
 import { createCatalogXlsx, parsePricingRows } from '@/lib/catalog/pricingImport';
 import { createClient } from '@/utils/supabase/admin-client';
 import { Wine } from '@/types/database';
+import { WineProfileEditor } from '@/components/admin/WineProfileEditor';
 import { ProductImage } from '@/components/ui';
 import { parseGrapes, serializeGrapes } from '@/lib/catalog/grapes';
 import { formatProductDescription, formatProductText } from '@/lib/catalog/productText';
@@ -162,6 +163,7 @@ export default function AdminCatalogPage() {
   const [grapeInput, setGrapeInput] = useState('');
   const [stockByCode, setStockByCode] = useState<Map<string, number>>(new Map());
   const [editingWine, setEditingWine] = useState<Wine | null>(null);
+  const [profileWine, setProfileWine] = useState<Wine | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isSyncingStock, setIsSyncingStock] = useState(false);
   const [isImportingStock, setIsImportingStock] = useState(false);
@@ -543,6 +545,11 @@ export default function AdminCatalogPage() {
 
   return (
     <div className="space-y-6">
+      {profileWine && <WineProfileEditor wine={profileWine} close={() => setProfileWine(null)}
+        saved={published => {
+          setMessage(published ? 'Ficha de curadoria salva.' : 'Ficha salva como rascunho.');
+          setProfileWine(null);
+        }} />}
       <AdminPageHeader
         title="Catálogo de Vinhos"
         description="Gerencie produtos, imagens, estoque e informações comerciais."
@@ -823,6 +830,7 @@ export default function AdminCatalogPage() {
                       <ProductImage src={wine.image_url} alt={wine.name} width={64} height={96} sizes="64px" className="h-24 w-16 shrink-0 rounded bg-stone-50 object-contain" />
                       <div className="min-w-0 flex-1">
                         <p className="line-clamp-2 text-sm font-bold text-black">{wine.name}</p>
+                        <button type="button" onClick={() => setProfileWine(wine)} className="min-h-11 text-sm font-bold text-[#84192b] underline underline-offset-4">Curadoria</button>
                         <p className="mt-1 text-xs font-bold text-stone-400">{wine.product_code || 'Sem código'}</p>
                         <div className="mt-2 flex flex-wrap gap-2">
                           <AdminStatusBadge tone={wine.published ? 'success' : 'neutral'}>
@@ -882,6 +890,7 @@ export default function AdminCatalogPage() {
                           <ProductImage src={wine.image_url} alt={wine.name} width={48} height={64} sizes="48px" className="h-16 w-12 rounded bg-stone-50 object-contain" />
                           <div>
                             <p className="font-bold text-black">{wine.name}</p>
+                            <button type="button" onClick={() => setProfileWine(wine)} className="min-h-9 text-sm font-bold text-[#84192b] underline underline-offset-4">Curadoria</button>
                             <p className="text-xs text-stone-400 font-bold">{wine.product_code || 'Sem código'} | {wine.grape || 'Uva'} | {wine.category || 'País'} | {wine.region || 'Região'}</p>
                           </div>
                         </div>
