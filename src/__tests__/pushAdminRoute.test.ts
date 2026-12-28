@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readSheet } from 'read-excel-file/node';
 
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   isAdmin: vi.fn(),
   selectRows: vi.fn(),
+  listContacts: vi.fn(),
   sendNotification: vi.fn(),
   setVapidDetails: vi.fn(),
   filterByOwner: vi.fn(),
@@ -17,7 +19,7 @@ vi.mock('@/utils/supabase/server', () => ({
     from: () => ({ select: () => ({
       eq: mocks.filterByOwner,
       in: mocks.filterByTicket,
-      order: () => ({ limit: mocks.selectRows }),
+      order: () => ({ limit: mocks.selectRows, range: mocks.listContacts }),
     }) }),
   }),
 }));
@@ -28,7 +30,7 @@ vi.mock('@/lib/security/rateLimit', () => ({
 }));
 vi.mock('web-push', () => ({ default: { sendNotification: mocks.sendNotification, setVapidDetails: mocks.setVapidDetails } }));
 
-import { POST } from '@/app/api/admin/notificacoes/route';
+import { GET, POST } from '@/app/api/admin/notificacoes/route';
 
 const request = (body: object, origin = 'https://allvino.com.br') => new Request('https://allvino.com.br/api/admin/notificacoes', {
   method: 'POST',
@@ -54,6 +56,40 @@ describe('admin push delivery', () => {
     mocks.isAdmin.mockResolvedValue({ data: false, error: null });
     expect((await POST(request({ title: 'Novidade', body: 'Confira nossa seleção', url: '/catalogo' }))).status).toBe(403);
     expect(mocks.sendNotification).not.toHaveBeenCalled();
+  });
+
+  it('exports all account pages and pre-registrations to an admin-only Excel attachment', async () => {
+    const request = new Request('https://allvino.com.br/api/admin/notificacoes?formato=xlsx');
+    mocks.isAdmin.mockResolvedValueOnce({ data: false, error: null });
+    expect((await GET(request)).status).toBe(403);
+    expect(mocks.listContacts).not.toHaveBeenCalled();
+
+    const accounts = Array.from({ length: 501 }, (_, index) => ({
+      user_id: String(index),
+      user_name: 'Cliente ' + index,
+      user_phone: '27999999999',
+      registered_at: '2026-12-04T14:00:00Z',
+      device_count: 0,
+    }));
+    const range = vi.fn((start: number, end: number) => Promise.resolve({ data: accounts.slice(start, end + 1), error: null }));
+    const order = vi.fn(() => ({ order: () => ({ range }) }));
+    mocks.isAdmin.mockImplementation((name: string) => (
+      name === 'is_admin' ? Promise.resolve({ data: true, error: null }) : { order }
+    ));
+    mocks.listContacts.mockResolvedValueOnce({
+      data: [{ id: 'lead', name: 'Pré-cadastro de teste', email: 'lead@example.org', whatsapp: '27999991234', created_at: '2026-12-05T14:00:00Z' }],
+      error: null,
+    });
+
+    const response = await GET(request);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-disposition')).toBe('attachment; filename="allvino-base-clientes.xlsx"');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(range.mock.calls).toEqual([[0, 499], [500, 999]]);
+    const rows = await readSheet(Buffer.from(await response.arrayBuffer()));
+    expect(rows).toHaveLength(503);
+    expect(rows[1][11]).toBe('Pré-cadastro');
+    expect(rows[502][2]).toBe('27999999999');
   });
 
   it('delivers a bounded same-origin campaign to a valid subscription', async () => {

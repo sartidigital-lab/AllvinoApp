@@ -51,8 +51,6 @@ export default function AdminNotificationsPage() {
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState('');
 
   const loadAudience = async () => {
     const response = await fetch('/api/admin/notificacoes', { cache: 'no-store' });
@@ -100,33 +98,6 @@ export default function AdminNotificationsPage() {
   const enabledUsers = summary?.users.filter((user) => user.notifications_enabled).length || 0;
   const usersWithOrders = summary?.users.filter((user) => user.has_orders).length || 0;
   const campaignDeviceCount = campaignUsers.reduce((total, user) => total + user.device_count, 0);
-
-  const exportAudience = async () => {
-    if (!summary?.users.length || exporting) return;
-    setExporting(true);
-    setExportError('');
-    try {
-      const { createAudienceWorkbook } = await import('@/lib/push/audienceExport');
-      const workbook = new Blob([new Uint8Array(createAudienceWorkbook(summary.users))], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      });
-      const downloadUrl = URL.createObjectURL(workbook);
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      link.download = 'allvino-base-clientes.xlsx';
-      document.body.appendChild(link);
-      try {
-        link.click();
-      } finally {
-        link.remove();
-        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-      }
-    } catch {
-      setExportError('Não foi possível exportar a base. Tente novamente.');
-    } finally {
-      setExporting(false);
-    }
-  };
 
   const send = async (mode: 'test' | 'campaign') => {
     if (busy || (mode === 'campaign' && (!confirmed || !ticketLimitsAreValid))) return;
@@ -187,15 +158,13 @@ export default function AdminNotificationsPage() {
               Só pré-cadastros
             </label>
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar usuário, e-mail ou WhatsApp" className="min-h-10 rounded-brand-lg border border-brand-border bg-white px-3 text-sm outline-none focus:border-brand-primary" />
-            <button
-              type="button"
-              onClick={() => void exportAudience()}
-              disabled={!summary?.users.length || exporting}
-              className="min-h-10 rounded-brand-lg border border-brand-primary px-4 text-sm font-bold text-brand-primary hover:bg-brand-primary/5 disabled:cursor-not-allowed disabled:opacity-50"
+            <a
+              href={summary?.users.length ? '/api/admin/notificacoes?formato=xlsx' : undefined}
+              aria-disabled={!summary?.users.length}
+              className="inline-flex min-h-10 items-center rounded-brand-lg border border-brand-primary px-4 text-sm font-bold text-brand-primary hover:bg-brand-primary/5 aria-disabled:opacity-50"
             >
-              {exporting ? 'Exportando...' : 'Exportar base em Excel'}
-            </button>
-            {exportError && <p role="alert" className="w-full text-sm font-bold text-brand-primary">{exportError}</p>}
+              Exportar base em Excel
+            </a>
           </div>
           <div className="overflow-x-auto">
             <table className="min-w-[1140px] w-full text-left text-sm">

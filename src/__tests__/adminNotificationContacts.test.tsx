@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { readSheet } from 'read-excel-file/browser';
 import { afterEach, expect, it, vi } from 'vitest';
 import AdminNotificationsPage from '@/app/admin/notificacoes/page';
 import type { AudienceUser } from '@/lib/push/audience';
+import { createAudienceWorkbook } from '@/lib/push/audienceExport';
 
 vi.mock('@/components/push/PushPreferences', () => ({ PushPreferences: () => null }));
 
@@ -36,12 +37,6 @@ it('opens the contact chat and downloads all customers in a readable Excel workb
     { ...customer, user_id: 'davi', user_name: 'Davi', user_phone: null, user_email: null },
   ];
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ users, ownCount: 0, count: 0, configured: true })));
-  const createObjectURL = vi.fn<(blob: Blob) => string>().mockReturnValue('blob:clientes');
-  vi.stubGlobal('URL', class extends URL {
-    static createObjectURL = createObjectURL;
-    static revokeObjectURL = vi.fn();
-  });
-  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   render(<AdminNotificationsPage />);
 
   const localContact = await screen.findByRole('link', { name: 'Enviar mensagem pelo WhatsApp para Bia' });
@@ -53,11 +48,10 @@ it('opens the contact chat and downloads all customers in a readable Excel workb
 
   fireEvent.change(screen.getByPlaceholderText('Buscar usuário, e-mail ou WhatsApp'), { target: { value: 'Bia' } });
   expect(screen.queryByText(customer.user_name)).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Exportar base em Excel' }));
+  expect(screen.getByRole('link', { name: 'Exportar base em Excel' }))
+    .toHaveAttribute('href', '/api/admin/notificacoes?formato=xlsx');
 
-  await waitFor(() => expect(click).toHaveBeenCalledOnce());
-  expect(click.mock.contexts[0]).toHaveAttribute('download', 'allvino-base-clientes.xlsx');
-  const [[workbook]] = createObjectURL.mock.calls;
+  const workbook = new Blob([new Uint8Array(createAudienceWorkbook(users))]);
   const rows = await readSheet(workbook);
   expect(rows).toHaveLength(5);
   expect(rows[0].slice(0, 4)).toEqual(['Nome', 'E-mail', 'WhatsApp', 'Data do cadastro']);
