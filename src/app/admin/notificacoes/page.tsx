@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { PushPreferences } from '@/components/push/PushPreferences';
+import { normalizeCheckoutPhone } from '@/lib/auth/checkoutPhone';
 
 import type { AudienceUser } from '@/lib/push/audience';
 
@@ -50,6 +51,8 @@ export default function AdminNotificationsPage() {
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
 
   const loadAudience = async () => {
     const response = await fetch('/api/admin/notificacoes', { cache: 'no-store' });
@@ -97,6 +100,33 @@ export default function AdminNotificationsPage() {
   const enabledUsers = summary?.users.filter((user) => user.notifications_enabled).length || 0;
   const usersWithOrders = summary?.users.filter((user) => user.has_orders).length || 0;
   const campaignDeviceCount = campaignUsers.reduce((total, user) => total + user.device_count, 0);
+
+  const exportAudience = async () => {
+    if (!summary?.users.length || exporting) return;
+    setExporting(true);
+    setExportError('');
+    try {
+      const { createAudienceWorkbook } = await import('@/lib/push/audienceExport');
+      const workbook = new Blob([new Uint8Array(createAudienceWorkbook(summary.users))], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const downloadUrl = URL.createObjectURL(workbook);
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = 'allvino-base-clientes.xlsx';
+      document.body.appendChild(link);
+      try {
+        link.click();
+      } finally {
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+      }
+    } catch {
+      setExportError('Não foi possível exportar a base. Tente novamente.');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const send = async (mode: 'test' | 'campaign') => {
     if (busy || (mode === 'campaign' && (!confirmed || !ticketLimitsAreValid))) return;
@@ -157,6 +187,15 @@ export default function AdminNotificationsPage() {
               Só pré-cadastros
             </label>
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar usuário, e-mail ou WhatsApp" className="min-h-10 rounded-brand-lg border border-brand-border bg-white px-3 text-sm outline-none focus:border-brand-primary" />
+            <button
+              type="button"
+              onClick={() => void exportAudience()}
+              disabled={!summary?.users.length || exporting}
+              className="min-h-10 rounded-brand-lg border border-brand-primary px-4 text-sm font-bold text-brand-primary hover:bg-brand-primary/5 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {exporting ? 'Exportando...' : 'Exportar base em Excel'}
+            </button>
+            {exportError && <p role="alert" className="w-full text-sm font-bold text-brand-primary">{exportError}</p>}
           </div>
           <div className="overflow-x-auto">
             <table className="min-w-[1140px] w-full text-left text-sm">
@@ -202,10 +241,27 @@ function Metric({ label, value, detail }: { label: string; value: number | strin
 }
 
 function AudienceRow({ user }: { user: AudienceUser }) {
+  const phone = normalizeCheckoutPhone(user.user_phone);
+  const whatsappUrl = phone ? `https://wa.me/55${phone}` : null;
   return <tr className="align-top text-brand-ink"><td className="px-5 py-4"><p className="font-bold">{user.user_name}</p>
     {user.registration_status !== 'account' && <span className="mt-1 inline-block rounded-full bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-900">
       {user.registration_status === 'pending' ? 'Pré-cadastro' : 'Veio do pré-cadastro'}
-    </span>}<p className="mt-1 text-xs text-brand-muted">{user.user_email || 'E-mail não informado'}</p></td><td className="px-4 py-4 font-bold">{formatPhone(user.user_phone)}</td><td className="px-4 py-4"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${user.notifications_enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'}`}>{user.notifications_enabled ? 'Habilitadas' : 'Não habilitadas'}</span><p className="mt-1 text-xs text-brand-muted">{user.notifications_enabled ? `${user.device_count} dispositivo${user.device_count === 1 ? '' : 's'}` : 'Sem assinatura push'}</p></td><td className="px-4 py-4 font-medium">{getDeviceLabel(user)}</td><td className="px-4 py-4"><p className="font-bold">{user.has_orders ? 'Já fez pedido' : 'Ainda não comprou'}</p><p className="mt-1 text-xs text-brand-muted">{user.registration_status === 'pending' ? 'Pré-cadastro em ' + formatDate(user.registered_at) : user.has_orders && user.last_order_at ? `Última compra: ${formatDate(user.last_order_at)} · ${user.days_without_purchase} dias` : `Cadastro: ${formatDate(user.registered_at)} · ${user.days_without_purchase} dias`}</p></td><td className="px-4 py-4 font-bold">{user.has_orders ? formatMoney(user.average_bottle_price) : '—'}</td><td className="px-5 py-4 font-bold">{user.has_orders ? formatMoney(user.average_order_ticket) : '—'}</td></tr>;
+    </span>}<p className="mt-1 text-xs text-brand-muted">{user.user_email || 'E-mail não informado'}</p></td>
+      <td className="px-4 py-4">
+        <p className="font-bold">{formatPhone(user.user_phone)}</p>
+        {whatsappUrl && (
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Enviar mensagem pelo WhatsApp para ${user.user_name}`}
+            className="mt-2 inline-flex min-h-9 items-center whitespace-nowrap rounded-brand-lg border border-emerald-700 px-2.5 text-xs font-bold text-emerald-800 hover:bg-emerald-50"
+          >
+            Enviar mensagem
+          </a>
+        )}
+      </td>
+    <td className="px-4 py-4"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${user.notifications_enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-600'}`}>{user.notifications_enabled ? 'Habilitadas' : 'Não habilitadas'}</span><p className="mt-1 text-xs text-brand-muted">{user.notifications_enabled ? `${user.device_count} dispositivo${user.device_count === 1 ? '' : 's'}` : 'Sem assinatura push'}</p></td><td className="px-4 py-4 font-medium">{getDeviceLabel(user)}</td><td className="px-4 py-4"><p className="font-bold">{user.has_orders ? 'Já fez pedido' : 'Ainda não comprou'}</p><p className="mt-1 text-xs text-brand-muted">{user.registration_status === 'pending' ? 'Pré-cadastro em ' + formatDate(user.registered_at) : user.has_orders && user.last_order_at ? `Última compra: ${formatDate(user.last_order_at)} · ${user.days_without_purchase} dias` : `Cadastro: ${formatDate(user.registered_at)} · ${user.days_without_purchase} dias`}</p></td><td className="px-4 py-4 font-bold">{user.has_orders ? formatMoney(user.average_bottle_price) : '—'}</td><td className="px-5 py-4 font-bold">{user.has_orders ? formatMoney(user.average_order_ticket) : '—'}</td></tr>;
 }
 
 function AudienceOption({ selected, onChange, title, detail }: { selected: boolean; onChange: () => void; title: string; detail: string }) {

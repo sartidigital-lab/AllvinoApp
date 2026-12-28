@@ -41,13 +41,22 @@ export async function GET() {
   const { supabase, user } = await getAdmin();
   if (!user) return Response.json({ error: 'Acesso restrito.' }, { status: 403 });
 
-  const { data: audience, error } = await supabase.rpc('get_notification_audience');
-  if (error) return Response.json({ error: 'Não foi possível carregar a base de usuários.' }, { status: 500 });
+  const accounts: Parameters<typeof mergeAudience>[0] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.rpc('get_notification_audience')
+      .order('registered_at', { ascending: false })
+      .order('user_id')
+      .range(offset, offset + pageSize - 1);
+    if (error) return Response.json({ error: 'Não foi possível carregar a base de usuários.' }, { status: 500 });
+    const page = Array.isArray(data) ? data : [];
+    accounts.push(...page);
+    if (page.length < pageSize) break;
+  }
   const { count: ownCount, error: ownError } = await supabase.from('push_subscriptions').select('id', { count: 'exact', head: true }).eq('user_id', user.id);
   if (ownError) return Response.json({ error: 'Não foi possível consultar os dispositivos de teste.' }, { status: 500 });
 
   const contacts: Parameters<typeof mergeAudience>[1] = [];
-  const pageSize = 500;
   for (let offset = 0; ; offset += pageSize) {
     const { data, error: contactError } = await supabase.from('pre_registrations')
       .select('id,name,email,whatsapp,created_at').order('id').range(offset, offset + pageSize - 1);
@@ -55,7 +64,7 @@ export async function GET() {
     contacts.push(...(data ?? []));
     if (!data || data.length < pageSize) break;
   }
-  const users = mergeAudience(Array.isArray(audience) ? audience : [], contacts);
+  const users = mergeAudience(accounts, contacts);
   const count = users.reduce((total, item) => total + Number(item.device_count || 0), 0);
   return Response.json({ count, ownCount: ownCount ?? 0, configured: Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY), preview: process.env.VERCEL_ENV === 'preview', users }, { headers: { 'Cache-Control': 'no-store' } });
 }
