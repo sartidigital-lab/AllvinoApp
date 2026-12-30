@@ -40,6 +40,8 @@ export async function proxy(request: NextRequest) {
   const contentSecurityPolicy = createContentSecurityPolicy(nonce)
   const requestHeaders = new Headers(request.headers)
   requestHeaders.set('x-nonce', nonce)
+  // Next.js reads the request policy to apply the nonce to rendered scripts.
+  requestHeaders.set('Content-Security-Policy', contentSecurityPolicy)
 
   let supabaseResponse = NextResponse.next({
     request: { headers: requestHeaders },
@@ -74,14 +76,16 @@ export async function proxy(request: NextRequest) {
         getAll() {
           return request.cookies.getAll()
         },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value, options }) => request.cookies.set({ name, value, ...options, ...secureCookieOptions }))
+        setAll(cookiesToSet, responseHeaders) {
+          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+          requestHeaders.set('cookie', request.cookies.toString())
           supabaseResponse = NextResponse.next({
             request: { headers: requestHeaders },
           })
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, { ...options, ...secureCookieOptions })
           )
+          Object.entries(responseHeaders).forEach(([name, value]) => supabaseResponse.headers.set(name, value))
           applySecurityHeaders(supabaseResponse)
         },
       },
